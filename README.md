@@ -165,6 +165,7 @@ neraca_lab/
 │               ├── V1.0.56__data_HILL_split.sql  (HILL split 1:5 of 2025-03-14)
 │               ├── V1.0.57__data_ELTY_shares.sql  (ELTY two par series)
 │               ├── V1.0.58__data_CMNP_shares.sql  (CMNP counts of 2025 - 2026)
+│               ├── V1.0.64__data_KSEI_registry_shares.sql  (16 counts: KSEI's registry and a second record)
 │               ├── V1.0.62__schema_macro_weather.sql  (weather sources; macro_analysis_agent_score.climate)
 │               ├── V1.0.63__data_macro_weather.sql  (24 weather series: global GL_*, Indonesia ID_*)
 │               ├── V1.0.40__schema_dev_context.sql  (dev_context: the development context of Claude Code, with embeddings)
@@ -468,7 +469,8 @@ site stay paced one at a time. Details: [`docs/v1_docs/INGESTION_JOBS_DOCS.md`](
 | 200  | the same file is already queued / being stored: that job                        |
 | 422  | not an `.xlsx` or not an IDX XBRL workbook (nothing stored; logged in `ingestion_error`). A workbook the standard extraction cannot map is accepted and goes to the full-text extraction |
 
-Both IDX layouts are read: the current one (2023 onwards) and the pre-2023 one of FY2022 and earlier
+The IDX layouts are read: the current one (2023 onwards), the 2025 taxonomy template (the same sheets, every name
+ending in `m`: `1000000m`, `3410000mPY`; CASS 9M 2026) and the pre-2023 one of FY2022 and earlier
 filings (date column headers, sheets `1410000 1 CurrentYear` / `2 PriorYear`, highly compressed
 styles). Three IDX taxonomies are supported: General Industry (`1xxxxxx` sheets), Infrastructure
 Industry (`3xxxxxx` sheets, e.g. SMDR), which has the same statements under other codes, and Financial
@@ -1146,16 +1148,16 @@ The backend tests need the Postgres on localhost:5432 (the full stack, or
 `cd backend && docker compose up -d postgres redis`).
 
 ```bash
-(cd backend && ./mvnw test)                      # 1,050 tests
+(cd backend && ./mvnw test)                      # 1,081 tests
 (cd frontend && npm run lint && npm run build)   # type check, lint, production build
 ```
 
-The full backend suite takes about 16 minutes (2026-11-15: 1,050 tests in 196 classes, 16 min 00 s, all passing; the
-slowest are `DerivedDataRefreshTest` 4 min 26 s - the refresh of every company, ~940 with filings -
-`OnePercentRepositoryTest` 82 s, `AnalysisControllerTest` 49 s, `TechnicalControllerTest` 34 s). `PacedHttpClientPaceTest` measures request
+The full backend suite takes 21 - 28 minutes (2026-12-01: 1,081 tests in 201 classes, 21 min 17 s, all passing; the
+slowest are `DerivedDataRefreshTest` 8 min 37 s - the refresh of every company, ~1,020 with periods since the ICMD import -
+`OnePercentRepositoryTest` 78 s, `TechnicalScoreBoardTest` 44 s, `AnalysisControllerTest` 37 s). `PacedHttpClientPaceTest` measures request
 starts in milliseconds and can fail once under a busy machine (2026-11-08: one gap of 64 ms against 85); run it again
 alone before looking further. Run it while the backend is quiet (no upload or price job: the tests share the
-live database) and one run at a time; a run past 30 minutes or with no test class finishing for 5 minutes is stuck -
+live database) and one run at a time; a run past 30 minutes or with no test class finishing for 13 minutes is stuck -
 look at the running test with `jstack <surefire pid>`. Before a new run make sure no Maven / surefire `java` process of an
 earlier, interrupted run is still alive (2026-11-05: an orphaned fork held 2.5 GB and the `target` folder).
 
@@ -1196,6 +1198,7 @@ EPS filed in millions, revenue not tagged); `StatementGapFillTest` that comparat
 `JobDeadlineTest` and `UploadJobTimeoutTest` the 5-minute job limit; `ModelSpeedSettingsTest` reasoning off on the
 wire and the per-call timeout; `DeterministicFinisherTest` a run finished without the model;
 `IngestionVerifierOverdraftTest.theFy2021ShortTermLoansRowIsDebtAndExplainsTheOverdrafts` the FY2021 template's 'Short-term loans' as short-term debt (BAUT, SKLT, CLPI); `FilingMapperRightOfUseTest` right-of-use assets presented within PP&E (SGRO, KING, OBAT, UDNG, JPFA FY2025; HELI, IATA, FISH not disclosed); `FullTextExtractorTest.withoutANoteTheCostALaterFilingsNoteStoredIsKept` a FY2021 by-nature filing keeps the cost a later filing's note stored (SSMS); `IngestionVerifierRoundingTest.aBreakdownThatIsTheRevenueRoundedToAMillionIsANote` (TRST FY2021); `SoulSharesTest` V1.0.51 (SOUL after its IPO);
+`FilingMapperCassTemplateTest` a workbook on the 2025 template (sheet names ending in `m`, CASS 9M 2026); `KseiRegistrySharesTest` the 16 share counts of V1.0.64;
 `FilingMapperColumnEpsUnitTest` a comparative EPS filed in the rounding unit read in it (BJTM 9M 2025, AGRO H1 2025), an EPS giving more shares than any listed company has not stored (BJBR 9M 2025), a pre-IPO EPS kept (MORA FY2019) and no non-current assets where total assets = current assets (AIMS FY2019); `FullTextExtractorTest.aProfitAfterTaxIsNotStoredAsTheProfitBeforeTax` (ASGR FY2020); `MkntSharesTest`, `HillSplitTest`, `EltySharesTest`, `CmnpSharesTest` the data scripts V1.0.55 - V1.0.58;
 `IngestionServiceUnitTest` a workbook's unit proven by the stored prior year end (IMJS FY2024), a workbook declaring thousands over full amounts read in full when the stored figure of its period end proves it (PURE FY2019) and par-derived share counts contradicting the stored count of the same date dropped (IPCC 9M 2026); `KoinHillSharesTest` V1.0.45 (KOIN, HILL, FLMC from share capital and KSEI); `FilingMapperSecuritiesTest` brokers read in the IDX Securities taxonomy (PADI, TRIM share counts); `FilingInfoTickerTest` a numeric 'Entity code' takes the ticker of the IDX file name (TIRA FY2025); `BalanceSheetPartsTest` a comparative's part never breaks a balanced balance sheet (PNBN FY2022); `VivaBalanceTest` V1.0.47; `ShareCapitalCountsTest` V1.0.48 - V1.0.50 (share capital / par = KSEI, par Rp 1 counts corrected, PBSA's split); `FilingMapperEpsCellTest`, `FilingMapperTabarruTest`, `IngestionVerifierOverdraftTest`; `IngestionAgentFastPathTest` a cleanly mapped filing stored without the agent (HRTA H1 2026: no model call; new segments named by one call), filings with a failed check or by nature not for it; `DerivedDataRefreshTest.theRefreshOfOneCompanyLeavesWhatTheScriptComputes` the per-company refresh equal to V1.0.6 for every derived row of every company; `PacedHttpClientAheadTest` an upload's Yahoo request before the waiting price requests; `MarketInstrumentSequenceTest` V1.0.26 draws no sequence value on a restart (the SMALLSERIAL had run out);
 `IngestionToolsSegmentsTest` a later filing's breakdown of a restated revenue never stored beside the period's own revenue (BMHS FY2023, BHIT FY2024; INPP's breakdown in millions kept); `BmblBoatSharesTest` and `ShareCountCorrectionsTest` the share counts of V1.0.43 / V1.0.44 (BMBL, BOAT, MSIN, SMGA, RMKE's split, WIFI, INET, PACK);
@@ -1326,10 +1329,11 @@ table can reference any other with a plain foreign key. Objects are referenced u
 | `V1.0.55__data_MKNT_shares.sql` | MKNT's count after its PMTHMETD of 2026-09-30 (5.5 bn -> 1,029.99 bn shares) |
 | `V1.0.56__data_HILL_split.sql` | HILL's split 1:5 of 2025-03-14: the 2021 - 2023 counts and EPS split-adjusted |
 | `V1.0.57__data_ELTY_shares.sql` | ELTY 43,521,913,019 shares (two par series), replacing 49,121,910,000. In `SHARE_SCRIPTS` |
+| `V1.0.64__data_KSEI_registry_shares.sql` | share counts of 16 companies from KSEI's registry (2026-11-30) and a second record: UNSP, GIAA, SOSS, GMFI, AHAP, BUVA, ENRG, SINI, TGUK, WICO, MGNA, LEAD, OKAS, TBMS, ZBRA, LPPF; replaces the wrong counts of GIAA (341,497,496,254), SOSS (4,909,414,231) and TGUK (2,857,161,452), fills empty ones elsewhere. In `SHARE_SCRIPTS` |
 | `V1.0.58__data_CMNP_shares.sql` | CMNP 6,696,354,390 shares from 2025-12-31 (share capital / Rp 500 = KSEI) |
 | `V1.0.62__schema_macro_weather.sql` | the weather sources (`noaa_cpc`, `jamstec`, `longpaddock`, `chirps`, `spi`) in the macro source check; the agents' `climate` column in `macro_analysis_agent_score` |
 | `V1.0.63__data_macro_weather.sql` | 24 weather series in `macro_series_def`: global (`GL_*`: El Nino / La Nina, SOI, IOD, NOAA's chances, the other producers' rainfall and SPI-3) and Indonesia (`ID_*`: rainfall and SPI-3 of 4 regions) |
-| `V1.0.35__data_ENRG_shares.sql`       | ENRG share counts, which its USD filings do not give and Yahoo Finance gives wrong (30.3 billion; the EPS implies 25.5 - 26.5 billion): 26,346,230,250 at 2025-12-31, 26,564,543,750 from the private placement of 218,313,500 shares on 2026-06-12; the rights issue of October 2026 (up to 13,282,271,875 shares) to be added once its result is announced |
+| `V1.0.35__data_ENRG_shares.sql`       | ENRG share counts, which its USD filings do not give and Yahoo Finance gives wrong (30.3 billion; the EPS implies 25.5 - 26.5 billion): 26,346,230,250 at 2025-12-31, 26,564,543,750 from the private placement of 218,313,500 shares on 2026-06-12; the rights issue of October 2026 (13,282,271,875 shares) is in V1.0.64 |
 | `V1.0.6__data_metrics_valuation.sql`  | derived for all companies: market snapshots, valuation snapshots, metrics  |
 | `V1.0.26__data_markets_macro.sql`     | the catalogs: 35 instruments (9 currency pairs - USD/IDR, USD/JPY, USD/CNY, USD/MYR, USD/PHP, USD/INR, USD/KRW, EUR/USD, AUD/JPY - and 26 commodities) and 25 macro series with their sources |
 

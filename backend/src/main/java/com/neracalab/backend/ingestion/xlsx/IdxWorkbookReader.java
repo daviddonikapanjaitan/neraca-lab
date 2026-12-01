@@ -56,9 +56,13 @@ public class IdxWorkbookReader {
         Set<IdxTaxonomy> taxonomies = EnumSet.noneOf(IdxTaxonomy.class);
         try (Workbook wb = new XSSFWorkbook(in)) {
             for (Sheet sheet : wb) {
-                // every sheet of the file under the name it has in the file: the text the full-text extraction
-                // gives to the model (whatever the taxonomy; the mapped sheets below are only what the rules know)
-                String filed = sheet.getSheetName().trim();
+                // every sheet of the file under the name it has in the file (without the 2025 template's 'm'): the
+                // text the full-text extraction gives to the model (whatever the taxonomy; the mapped sheets below
+                // are only what the rules know)
+                String filed = withoutTemplateSuffix(sheet.getSheetName().trim());
+                if (allSheets.containsKey(filed)) {
+                    throw new IllegalArgumentException("two sheets are named " + filed);
+                }
                 if (!TECHNICAL_SHEETS.contains(filed)) {
                     allSheets.put(filed, toRaw(sheet, filed));
                 }
@@ -88,6 +92,9 @@ public class IdxWorkbookReader {
      * <ul>
      *   <li>pre-2023 template: "1410000 1 CurrentYear" -> 1410000, "1410000 2 PriorYear" -> 1410000PY
      *       (the names of the current template);</li>
+     *   <li>2025 template (taxonomy of 2025-01-01, first seen in CASS 9M 2026): every code ends in 'm', before 'a' or
+     *       'PY': "1000000m" -> 1000000, "3410000mPY" -> 1410000PY, "3621000ma" -> 3621000a
+     *       ({@link #withoutTemplateSuffix});</li>
      *   <li>"Property and Real Estate Industry" taxonomy (e.g. CBDK): the same roles and line items under
      *       codes starting with 2 (2210000, 2311000, 2410000, 2510000, ...) -> 1210000, 1311000, ...</li>
      *   <li>"Infrastructure Industry" taxonomy (e.g. SMDR): the same roles and line items under codes
@@ -120,13 +127,23 @@ public class IdxWorkbookReader {
 
     /** Sheet name in the current template, with the code as filed: "4410000 2 PriorYear" -> 4410000PY. */
     private static String filedName(String sheetName) {
-        String name = sheetName.trim();
+        String name = withoutTemplateSuffix(sheetName.trim());
         if (name.matches("\\d{7} \\d+ CurrentYear")) {
             name = name.substring(0, 7);
         } else if (name.matches("\\d{7} \\d+ PriorYear")) {
             name = name.substring(0, 7) + "PY";
         }
         return name;
+    }
+
+    /**
+     * The code without the 'm' the 2025 template adds: CASS 9M 2026 ("ep-E24-infrastructure-2025-01-01-m-idr-million")
+     * files the same sheets as its H1 2026 workbook as 1000000m, 3210000m, 3410000mPY, 3621000ma, ... Until 2026-12-01
+     * it was refused: "sheet 1000000 'General information' is missing" (ingestion errors 2299, 2300). A name of any
+     * other form is kept.
+     */
+    static String withoutTemplateSuffix(String sheetName) {
+        return sheetName.replaceFirst("^(\\d{7})m(a|PY)?$", "$1$2");
     }
 
     private static RawSheet toRaw(Sheet sheet, String name) {

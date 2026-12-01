@@ -56,8 +56,15 @@ class CompanyCurrencyConversionTest {
                 .collect(Collectors.toMap(PeriodRate::periodId, Function.identity()));
         List<Period> periods = detail.periods();
         assertThat(periods).isNotEmpty();
+        LocalDate firstClose = jdbc.sql("SELECT min(trading_date) FROM instrument_daily WHERE instrument_code = 'USDIDR'")
+                .query(LocalDate.class).single();
         for (Period p : periods) {
             PeriodRate rate = rates.get(p.periodId());
+            if (p.periodEnd().isBefore(firstClose)) {
+                // ICMD's periods start in 2000, the USD/IDR closes on 2001-06-28: no rate, none is made up
+                assertThat(rate).as(p.period()).isNull();
+                continue;
+            }
             assertThat(rate).as(p.period()).isNotNull();
 
             // closing: the last close on or before the period end

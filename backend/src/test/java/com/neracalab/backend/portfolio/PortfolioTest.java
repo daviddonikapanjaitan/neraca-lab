@@ -98,9 +98,15 @@ class PortfolioTest {
                                b.cash_and_equivalents / 1e9 AS cash, k.period_type || ' ' || k.fiscal_year AS filing
                         FROM v_key_metrics k JOIN balance_sheet b ON b.period_id = k.period_id
                         WHERE k.ticker = 'HRTA' ORDER BY k.period_end DESC LIMIT 1""").query().singleRow();
+        // while the market is open the position shows the session's price, newer than the last close
         double price = jdbc.sql("""
-                        SELECT close_price FROM price_daily p JOIN company c USING (company_id)
-                        WHERE c.ticker = 'HRTA' AND close_price IS NOT NULL ORDER BY trading_date DESC LIMIT 1""")
+                        SELECT price FROM (
+                            SELECT trading_date AS day, close_price AS price, 0 AS live FROM price_daily
+                            JOIN company c USING (company_id) WHERE c.ticker = 'HRTA' AND close_price IS NOT NULL
+                            UNION ALL
+                            SELECT session_date, price, 1 FROM intraday_quote
+                            JOIN company c USING (company_id) WHERE c.ticker = 'HRTA') x
+                        ORDER BY day DESC, live LIMIT 1""")
                 .query(Double.class).single();
         assertThat(h.companyName()).isNotBlank();
         assertThat(h.lastPrice()).isEqualTo(price);

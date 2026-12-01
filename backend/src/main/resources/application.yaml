@@ -115,6 +115,7 @@ spring:
         - classpath:db/V1.0.56__data_HILL_split.sql       # HILL split 1:5 of 2025-03-14: 2021 - 2023 counts / EPS split-adjusted
         - classpath:db/V1.0.57__data_ELTY_shares.sql      # ELTY 43,521,913,019 (two par series; 49,121,910,000 at Rp 100 was wrong)
         - classpath:db/V1.0.58__data_CMNP_shares.sql      # CMNP 6,696,354,390 from 2025-12-31 (share capital / Rp 500 = KSEI)
+        - classpath:db/V1.0.64__data_KSEI_registry_shares.sql # 16 counts from KSEI's registry and a second record (UNSP, GIAA, SOSS, ...)
         - classpath:db/V1.0.6__data_metrics_valuation.sql
         - classpath:db/V1.0.26__data_markets_macro.sql    # catalog of the Forex pairs, commodities and macro series
         - classpath:db/V1.0.63__data_macro_weather.sql    # weather series: El Nino / La Nina, IOD, rainfall, drought (global and Indonesia)

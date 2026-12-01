@@ -63,3 +63,6 @@ INSTRUCTION.md
 
 # PostgreSQL backups and their scripts (backup_postgres/): local only
 /backup_postgres/
+
+# opencode configuration (local MCP / DSN settings): local only
+/opencode.json

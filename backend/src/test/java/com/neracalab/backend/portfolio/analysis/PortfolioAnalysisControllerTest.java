@@ -114,11 +114,19 @@ class PortfolioAnalysisControllerTest {
                 technical.put(s.ticker(), s.overall());
             }
         });
+        // each of another sector: the sector limit would scale a holding down with the buys of its sector
+        Map<String, String> sectors = new LinkedHashMap<>();
+        jdbc.sql("SELECT ticker, sector FROM company WHERE exchange = 'IDX' AND sector IS NOT NULL")
+                .query(rs -> {
+                    sectors.put(rs.getString("ticker"), rs.getString("sector"));
+                });
+        java.util.Set<String> taken = new java.util.HashSet<>();
         List<String> good = quantBoard.board("IDX").scores().stream()
                 .filter(s -> s.overall() != null && s.overall() >= 55 && technical.getOrDefault(s.ticker(), 0.0) >= 50)
                 .sorted((a, b) -> Double.compare(b.overall(), a.overall()))
-                .map(QuantScoreBoard.Score::ticker).limit(6).toList();
-        assertThat(good).as("six companies with both scores").hasSize(6);
+                .map(QuantScoreBoard.Score::ticker)
+                .filter(t -> sectors.containsKey(t) && taken.add(sectors.get(t))).limit(5).toList();
+        assertThat(good).as("five companies with both scores, of five sectors").hasSize(5);
         selected = good.subList(0, 4);
         held = List.of(good.get(0), good.get(4));
         broken = selected.get(1);

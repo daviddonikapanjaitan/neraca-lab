@@ -244,7 +244,7 @@ Statement sheets have a header row of XBRL contexts and one row per line item:
 sector (e.g. SMDR, Samudera Indonesia, "K. Transportation & Logistic") file with the IDX
 "Infrastructure Industry" taxonomy: the same statement roles and line items as the General Industry
 one, under sheet codes starting with 3 instead of 1. `IdxWorkbookReader` maps them to the General codes,
-so the mapper is the same:
+so the mapper is the same (the 2025 template's names end in `m`, `1000000m`, `3410000mPY`: read under the same codes):
 
 | Role | General | Infrastructure |
 |------|---------|----------------|
@@ -676,9 +676,9 @@ changes the upload's status. Switch off with `neracalab.ingestion.rag-after-uplo
 
 ## 5. Tests
 
-The full backend suite (2026-11-15): 1,050 tests in 196 classes, 16 min, all passing; `DerivedDataRefreshTest`
-(every company's derived data, ~940 companies) takes 4 min 30 s. A run is watched while it runs (finished test classes
-in `target/surefire-reports`, `jstack` of the surefire fork): past 30 minutes or 5 minutes without a finished class it
+The full backend suite (2026-12-01): 1,081 tests in 201 classes, 21 min 17 s, all passing; `DerivedDataRefreshTest`
+(every company's derived data, ~1,020 companies since the ICMD import) takes 8 min 37 s. A run is watched while it runs (finished test classes
+in `target/surefire-reports`, `jstack` of the surefire fork): past 30 minutes or 13 minutes without a finished class it
 is stuck. An interrupted run can leave its Maven / surefire `java` processes alive (2.5 GB, the same `target`): stop
 them before the next run.
 
@@ -745,6 +745,8 @@ them before the next run.
 | `FilingMapperRightOfUseTest` (unit) | right-of-use assets within PP&E: SGRO, KING, OBAT, UDNG, JPFA FY2025 depreciation from the PP&E roll-forward; HELI, IATA FY2024, FISH stay not disclosed |
 | `FilingMapperColumnEpsUnitTest` (unit) | a comparative EPS filed in the rounding unit read in it (BJTM 9M 2025 70.62, AGRO H1 2025 1.33); an EPS giving more than 1e13 shares not stored (BJBR 9M 2025); a pre-IPO EPS kept (MORA FY2019 1,005,543); no non-current assets where total assets = current assets (AIMS FY2019) |
 | `FullTextExtractorTest.aProfitAfterTaxIsNotStoredAsTheProfitBeforeTax` (unit) | ASGR FY2020: the model's 'Total profit (loss)' (an Indonesian-labelled row) as profit before tax is not stored, not rejected and no open item |
+| `FilingMapperCassTemplateTest` (unit) | CASS 9M 2026 on the 2025 template (sheet names ending in `m`): the sheets read under their usual names, the statements mapped |
+| `KseiRegistrySharesTest` (Postgres) | V1.0.64: the second records give KSEI's registry counts, the 16 counts are stored, the wrong ones of GIAA, SOSS and TGUK are gone |
 | `MkntSharesTest`, `HillSplitTest`, `EltySharesTest`, `CmnpSharesTest` (Postgres) | the data scripts V1.0.55 - V1.0.58: MKNT 1,029,990,000,000 after its PMTHMETD, HILL's 2021 - 2023 counts split-adjusted 1:5, ELTY 43,521,913,019, CMNP 6,696,354,390 |
 | `IngestionVerifierOverdraftTest.theFy2021ShortTermLoansRowIsDebtAndExplainsTheOverdrafts` (unit) | the FY2021 'Short-term loans' row is short-term debt (BAUT 12,286,039,664) and explains the overdrafts (BAUT, SKLT, CLPI) |
 | `IngestionVerifierRoundingTest.aBreakdownThatIsTheRevenueRoundedToAMillionIsANote` (unit) | TRST FY2021: a breakdown equal to the revenue rounded to a million is a note |
@@ -759,7 +761,7 @@ them before the next run.
 | `FilingMapperTotlMidiTest` (unit) | the filings behind the error rows of 2026-10-13: TOTL's breakdowns with "Jasa Konstruksi" on several lines of one kind are one segment equal to the line its FY2024 filing shows (lines of different kinds stay apart); MIDI's H1 2025 cash roll-forward holds without the deconsolidation line its ending cash excludes |
 | `DerivedDataRefreshTest` (Docker Postgres) | the refresh of the derived data: a second run changes nothing and takes seconds, the market snapshots equal the lookup per trading day they replaced, six requests at once cost one or two runs, a company with prices, shares and a balance sheet but no trailing twelve months (BACH) is valued on its balance sheet (market cap, EV, P/B; no TTM ratios), the same rows from the per-company refresh |
 | `WebShareCountsTest` (unit) | the fallback with a mocked Yahoo client: completes BNGA, a failed fetch leaves the filing unchanged with a note, no fetch when disabled or when the filing has counts |
-| `IdxWorkbookReaderTest` (unit) | sheet names: General kept, pre-2023 `1 CurrentYear` / `2 PriorYear`, Infrastructure `3xxxxxx` and Financial `4xxxxxx` -> `1xxxxxx`; taxonomy of a sheet code |
+| `IdxWorkbookReaderTest` (unit) | sheet names: General kept, pre-2023 `1 CurrentYear` / `2 PriorYear`, the 2025 template's `m` (`3410000mPY`), Infrastructure `3xxxxxx` and Financial `4xxxxxx` -> `1xxxxxx`; taxonomy of a sheet code |
 | `IngestionRepositorySegmentsTest` | a current-period breakdown removes a segment that only another filing stored for the period (rolled back)                                                                                                                                          |
 | `BackendApplicationTests` (unit) | the application context starts (SQL init, Spring AI client, agent beans)                                                                                                                                                                             |
 | `FinancialStatementUploadTest`   | the asynchronous upload with a mocked agent: 202 job, background processing, stored once per checksum, wrong files rejected, file download; see [INGESTION_JOBS_DOCS.md](INGESTION_JOBS_DOCS.md)                                                     |
@@ -1057,6 +1059,25 @@ WHERE error_id = 26;
 | `final_status`, `final_message` | how the upload ended: `SUCCEEDED`, `INCOMPLETE`, `FAILED`, or `REJECTED` (422)       |
 | `fixed_by_claude_code`  | `FALSE` until Claude Code has fixed the cause (default `FALSE`)                             |
 | `fixed_at`, `fix_note`  | when, and what was changed - or why it cannot be fixed in code                              |
+
+### The review of 2026-12-01 (errors 2299, 2300, 2322): the 2025 taxonomy template, share counts from KSEI's registry
+
+| Cause | Rows | Fix |
+|-------|------|-----|
+| **IDX's taxonomy template of 2025-01-01** ends every sheet name in `m`, before `a` / `PY` (`1000000m`, `3210000m`, `3410000mPY`, `3621000ma`): CASS 9M 2026 was refused, "sheet 1000000 'General information' is missing". The cells are sound: assets 3,448,249 = 856,483 + 2,591,766 million; cash 1,774,110 + 166,930 + 50,808 = 1,991,848 | 2299, 2300, 2322 | API: `IdxWorkbookReader.withoutTemplateSuffix` drops the `m` where the names are read, so every consumer sees the usual code (`IdxWorkbook.allSheets` too). Two sheets of one name are refused. Reach: 1 of 7,170 workbooks. Of the labels only 'Translation adjustment' changed ('Cumulative translation adjustment', not mapped). CASS uploaded again: SUCCEEDED by the fast path, stored = the workbook |
+
+**Share counts.** KSEI's registry page of a share (`web.ksei.co.id/services/registered-securities/shares/lc/<TICKER>`)
+states the exact number of securities. `V1.0.64__data_KSEI_registry_shares.sql` (in `SHARE_SCRIPTS`) stores 16 counts
+of 2026-11-30 that a second record supports: UNSP, GIAA, SOSS, GMFI, AHAP, BUVA, ENRG, SINI, TGUK, WICO, MGNA, LEAD,
+OKAS, TBMS, ZBRA, LPPF (OKAS and TBMS: by the movement of the share capital in USD). SHARE_GAP 30 -> 15. Not stored:
+BRNA (one source), SAFE, WSBP, RUNS (the sources disagree, or treasury shares without a count), FAST (the user's
+decision), and the pages that answered HTTP 500 (FORU, BAJA, VKTR, SDMU, PGJO, TRIS). After a share issue later than the
+latest filing the P/E (period shares) and the market cap (latest shares) disagree: AHAP, BUVA, ENRG, SINI.
+
+**Tests on live data.** Four tests failed on the data, not the code, and now select theirs: `EltySharesTest` (from
+2021-12-31: ICMD's 2019 count is older), `CompanyCurrencyConversionTest` (ICMD periods before the first USD/IDR close of
+2001-06-28 have no rate), `PortfolioTest` (while the market is open a position shows the session's price) and
+`PortfolioAnalysisControllerTest` (stocks of different sectors: the sector limit scales a holding down).
 
 ### The review of 2026-11-14 (errors 2176 - 2254): the FY2019 / FY2020 workbooks, EPS scales, a unit proven downwards
 

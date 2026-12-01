@@ -22,6 +22,19 @@ class IdxWorkbookReaderTest {
         assertThat(IdxWorkbookReader.canonicalName("1410000 2 PriorYear")).isEqualTo("1410000PY");
     }
 
+    /** Taxonomy template of 2025-01-01 (CASS 9M 2026, errors 2299 / 2300): an 'm' after every code. */
+    @Test
+    void the2025TemplateNamesGetTheCurrentNames() {
+        assertThat(IdxWorkbookReader.canonicalName("1000000m")).isEqualTo(IdxWorkbookReader.GENERAL_INFO);
+        assertThat(IdxWorkbookReader.canonicalName("3210000m")).isEqualTo(IdxSheets.BALANCE_SHEET);
+        assertThat(IdxWorkbookReader.canonicalName("1311000m")).isEqualTo(IdxSheets.INCOME_BY_FUNCTION);
+        assertThat(IdxWorkbookReader.canonicalName("3410000mPY")).isEqualTo(IdxSheets.EQUITY_PRIOR_YEAR);
+        assertThat(IdxWorkbookReader.canonicalName("3621000ma")).isEqualTo("3621000a");   // a note sheet, not used
+        assertThat(IdxWorkbookReader.canonicalName("1000000 (2)")).isEqualTo("1000000 (2)");
+        assertThat(IdxWorkbookReader.canonicalName("1000000mm")).isEqualTo("1000000mm");
+        assertThat(IdxWorkbookReader.canonicalName("1000000x")).isEqualTo("1000000x");
+    }
+
     @Test
     void infrastructureNamesGetTheGeneralCodes() {
         assertThat(IdxWorkbookReader.canonicalName("3210000")).isEqualTo(IdxSheets.BALANCE_SHEET);
