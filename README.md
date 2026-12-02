@@ -49,6 +49,7 @@ start), then change its password in Admin Center > User Management.
 | [`COMPANY_API_DOCS.md`](docs/v1_docs/COMPANY_API_DOCS.md)   | exchange and company APIs: parameters, every response field, errors       |
 | [`COMPANY_PROFILE_DOCS.md`](docs/v1_docs/COMPANY_PROFILE_DOCS.md) | IDX company profiles (listing date, board, IDX-IC sector) and their upload, the Profile tab's dividends (yield, payout ratio), the Fundamental (Score) tab (formerly Quant Score: six rule-based agent scorecards) and the sortable Fundamental (Score) column of the company list |
 | [`PORTFOLIO_DOCS.md`](docs/v1_docs/PORTFOLIO_DOCS.md)       | Portfolio › Position: your stocks with the Fundamentals (the columns of the Position sheet), metrics, allocation by sector; intraday prices of the held stocks every 5 minutes during the IDX session; Portfolio › Performance (the years, the 17:00 WIB daily snapshot, the chart vs IHSG / LQ45); Portfolio › Analysis (AI recommendations: fundamental then technical steps, DeepSeek agents, Opus synthesis, 33% limits, half-Kelly); API, tables, tests |
+| [`QUANT_DOCS.md`](docs/v1_docs/QUANT_DOCS.md)               | Quant › HMM: hidden Markov model regimes trained by the Java backend (the El Niño / La Niña models of research notebooks 9 and 10, parity proven), the model list, training on IHSG / LQ45 / any stock, backtest, robustness, distribution, Q-Q and tail-risk plots, model summary; API, tables, tests (research only, no vote) |
 | [`AI_INGESTION_DOCS.md`](docs/v1_docs/AI_INGESTION_DOCS.md) | AI upload endpoint: agent design, tools, workbook mapping, tests          |
 | [`PRICE_INGESTION_DOCS.md`](docs/v1_docs/PRICE_INGESTION_DOCS.md) | daily price ingestion: endpoints, providers, polite crawling, settings |
 | [`INGESTION_JOBS_DOCS.md`](docs/v1_docs/INGESTION_JOBS_DOCS.md) | async ingestion: stored uploads (checksum), job progress, list and download APIs |
@@ -89,6 +90,8 @@ neraca_lab/
 │       │                        intraday/ (Yahoo 5-minute prices of the held stocks, IDX session, schedule);
 │       │                        performance/ (Performance: the years, the 17:00 WIB daily snapshot, chart vs IHSG / LQ45);
 │       │                        analysis/ (Analysis: fundamental then technical steps, DeepSeek agents, Opus synthesis, 33% limits)
+│       ├── java/.../quant/hmm/  Quant › HMM: HMM models (HmmModels), the Java trainer (hmmlearn EM, numpy RandomState,
+│       │                        scikit-learn k-means), walk-forward, regimes, backtest, robustness, distributions; queue, API
 │       ├── java/.../technical/  technical analysis: indicator engine (ta4j + custom), IDX rules, macro signals,
 │       │                        preset summaries, APIs, refresh
 │       ├── java/.../market/     Forex pairs and commodities: catalog, ingestion (Yahoo, World Bank), bad-print cleaning
@@ -1086,6 +1089,18 @@ curl -H "$AUTH"  http://localhost:8080/api/v1/portfolio/analyses/<id>           
 
 Details: [`docs/v1_docs/PORTFOLIO_DOCS.md`](docs/v1_docs/PORTFOLIO_DOCS.md).
 
+## Quant
+
+Sidebar › Quant (between Companies and Portfolio, permission COMPANIES): **HMM** - hidden Markov model regimes trained by the Java backend (EM with the same random starts as hmmlearn, so the fits equal the research notebooks'), used as a BUY / HOLD / SELL signal on IHSG, LQ45 or any stock and backtested against buy-and-hold and SMA 200 (quarterly walk-forward, filtered probabilities, 0.25% costs, 2016 to today, robustness grid); **GARCH** and **Backtest** come later. Research only: no score uses it. The first run of a model trains its fits (~50 s), later runs reuse them (`quant_hmm_fit`).
+
+```bash
+curl -H "$AUTH" http://localhost:8080/api/v1/quant/hmm/models                     # the HMM models
+curl -H "$AUTH" -H "Content-Type: application/json" -d '{"model":"ENSO_HMM","asset":"IHSG"}' \n     http://localhost:8080/api/v1/quant/hmm/runs                                   # train (202)
+curl -H "$AUTH" http://localhost:8080/api/v1/quant/hmm/runs/<runId>               # status, then the result
+```
+
+Details: [`docs/v1_docs/QUANT_DOCS.md`](docs/v1_docs/QUANT_DOCS.md).
+
 ## Frontend
 
 Next.js web app in `frontend/` with the
@@ -1103,6 +1118,7 @@ npm run dev                   # http://localhost:3000
 |----------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `/companies?exchange=IDX`        | Companies dropdown (Fundamentals, Technicals, Registration, Ownership (>=5%), Ownership (>=1%)); Fundamentals: companies of an exchange: exchange filter, search, sector filter, sortable table (Sector / Industry, Fundamental (Score), Technical (Score), Periods, ...), summary tiles        |
 | `/companies/IDX/HRTA?tab=technical` | a company's Technical (Score) tab: the four technical agents scored 0 - 100 and their overall, each agent's buy / sell / stop, thesis and evidence (Fundamental (Score) is `?tab=quant`) |
+| `/quant/hmm`, `/quant/hmm/{id}`  | Quant › HMM: the HMM models, Train a model (model, IHSG / LQ45 / a stock, basis, robustness), the runs; a run: model summary, backtest (growth of 1, results by period, regime timeline), regimes, robustness, distribution, Q-Q and tail risk. `/quant/garch`, `/quant/backtest`: later |
 | `/portfolio`                     | Portfolio › Position: metrics, Live card (IDX phase, today's change, Refresh), positions with the Fundamentals columns and the day's intraday chart, allocation by sector |
 | `/portfolio/analysis`, `/portfolio/analysis/{id}` | Portfolio › Analysis: the form (most stocks to hold, all companies or selected ones, capital to add), the runs; a report: summary, recommendations (sell / decrease / hold / increase / buy, target weights, trades in lots), sectors and cash before / after, the limits checked, the steps, the stocks analysed and left out, cost |
 | `/portfolio/performance`         | Portfolio › Performance: range (2022 - 2026 or one year), the portfolio vs IHSG and LQ45 on one chart to the end of 2026, the years side by side and in a table (editable), the daily snapshots saved at 17:00 WIB (Save today) |
@@ -1148,13 +1164,13 @@ The backend tests need the Postgres on localhost:5432 (the full stack, or
 `cd backend && docker compose up -d postgres redis`).
 
 ```bash
-(cd backend && ./mvnw test)                      # 1,081 tests
+(cd backend && ./mvnw test)                      # 1,094 tests
 (cd frontend && npm run lint && npm run build)   # type check, lint, production build
 ```
 
-The full backend suite takes 21 - 28 minutes (2026-12-01: 1,081 tests in 201 classes, 21 min 17 s, all passing; the
-slowest are `DerivedDataRefreshTest` 8 min 37 s - the refresh of every company, ~1,020 with periods since the ICMD import -
-`OnePercentRepositoryTest` 78 s, `TechnicalScoreBoardTest` 44 s, `AnalysisControllerTest` 37 s). `PacedHttpClientPaceTest` measures request
+The full backend suite takes 21 - 28 minutes (2026-12-03: 1,094 tests in 204 classes, 23 min 3 s, all passing; the
+slowest are `DerivedDataRefreshTest` 9 min 9 s - the refresh of every company, ~1,020 with periods since the ICMD import -
+`OnePercentRepositoryTest` 85 s, `TechnicalScoreBoardTest` 53 s, `AnalysisControllerTest` 40 s). `PacedHttpClientPaceTest` measures request
 starts in milliseconds and can fail once under a busy machine (2026-11-08: one gap of 64 ms against 85); run it again
 alone before looking further. Run it while the backend is quiet (no upload or price job: the tests share the
 live database) and one run at a time; a run past 30 minutes or with no test class finishing for 13 minutes is stuck -
@@ -1254,6 +1270,12 @@ exchange holiday, once a day, its figures against Position and index_daily, the 
 `docs/v1_docs/PORTFOLIO_DOCS.md`. `PortfolioAnalysisRulesTest` and `PortfolioAnalysisControllerTest`: Portfolio ›
 Analysis (the steps in order, half-Kelly, the 33% limits, lots, the fallback, the validators; a whole run with a scripted
 model).
+Quant › HMM: `HmmTrainerTest` (numpy's `RandomState` and `dirichlet`, scikit-learn's k-means centres and hmmlearn's
+single-seed fits against exported reference values; the normal / skew / kurtosis / Jarque-Bera helpers against scipy),
+`EnsoNotebookParityTest` (the 44 quarterly fits trained in Java equal research notebook 9's to 2e-12; every monthly
+regime, daily exposure and results figure of notebooks 9 and 10) and `HmmAnalysisTest` (a whole run against notebook
+9's results, return by regime, distribution and tail-risk CSVs; the result is valid JSON); no database, ~15 s; see
+`docs/v1_docs/QUANT_DOCS.md`, section 3.
 Analysis: `AnalysisAgentsTest` (scripted model: research only with documents, ReAct with a vector-store
 search, invented refs dropped, tool limits, synthesis bounds and fallback, fact sheet, also translated into IDR for a USD reporter) and
 `AnalysisControllerTest` (HRTA end to end on its stored statements and PDF chunks with a model answering
@@ -1367,6 +1389,7 @@ Full column-level reference: [`docs/v1_docs/DB_SCHEMA_DOCS.md`](docs/v1_docs/DB_
 | `intraday_quote`, `intraday_bar` | the latest intraday quote and the 5-minute bars of the stocks held in portfolios (Yahoo, during the IDX session) |
 | `portfolio_analysis_run`, `portfolio_analysis_candidate`, `portfolio_analysis_lesson` | Portfolio › Analysis: a run (capital, funnel, synthesis, allocation, checks); its stocks (both steps, both agents, Kelly, the recommendation); the agents' Reflexion lessons |
 | `portfolio_performance_year`, `portfolio_performance_daily` | Portfolio › Performance: a user's years (the sheet tracking_performance); a snapshot per IDX trading day saved at 17:00 WIB (market value, average value, profit or loss, IHSG / LQ45 change) |
+| `quant_hmm_run`, `quant_hmm_fit` | Quant › HMM: a training run of an HMM model on an asset (status, the whole result as JSONB); the trained fits reused by later runs (keyed by a SHA-256 of the settings and the training data) |
 | `company_profile_upload`, `company_dividend` | IDX company profile uploads (SHA-256, result) and IDX's cash dividends (fiscal year, per share, cum / ex / payment dates); the profile itself in `company` (`ipo_date`, `listing_board`, `idx_sector` ...) |
 | `index_daily`, `corporate_event`, `corporate_event_fetch`, `macro_series` | technical analysis inputs: IHSG daily bars, dividends / splits (Yahoo), macro observations (with release dates) |
 | `market_instrument`, `instrument_daily` | Forex pairs and commodities and their bars (daily; the World Bank, IMF and FRED series monthly) |

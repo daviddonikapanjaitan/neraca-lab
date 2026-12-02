@@ -14,6 +14,7 @@ import {
   LogOutIcon,
   ScanSearchIcon,
   ShieldCheckIcon,
+  SigmaIcon,
 } from "lucide-react"
 
 import { UserAvatar } from "@/components/user-avatar"
@@ -38,6 +39,7 @@ import { COMPANIES_SECTIONS } from "@/lib/companies-sections"
 import { INGESTION_SECTIONS } from "@/lib/ingestion-sections"
 import { MACRO_HREF, MACRO_SECTIONS } from "@/lib/macro"
 import { PORTFOLIO_HREF, PORTFOLIO_SECTIONS } from "@/lib/portfolio"
+import { QUANT_HREF, QUANT_SECTIONS } from "@/lib/quant"
 import { SCREENING_SECTIONS } from "@/lib/screening-sections"
 import { hasPermission, homePath } from "@/lib/permissions"
 import type { Permission, User } from "@/lib/types"
@@ -64,6 +66,15 @@ const navMarket: NavItem[] = [
     icon: <Building2Icon />,
     permission: "COMPANIES",
     pages: COMPANIES_SECTIONS.map((s) => ({ title: s.title, url: s.href })),
+  },
+  {
+    // quant research on the stored data: HMM regimes trained by the backend (GARCH and Backtest later); research
+    // only, no score uses it
+    title: "Quant",
+    url: QUANT_HREF,
+    icon: <SigmaIcon />,
+    permission: "COMPANIES",
+    pages: QUANT_SECTIONS.map((s) => ({ title: s.title, url: s.href })),
   },
   {
     // the user's own stocks, read with the Fundamentals of Companies

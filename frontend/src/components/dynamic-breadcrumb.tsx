@@ -21,6 +21,7 @@ import {
 import { INGESTION_HOME, INGESTION_SECTIONS } from "@/lib/ingestion-sections"
 import { MACRO_ANALYSIS_HREF, MACRO_DATA_HREF, MACRO_HREF } from "@/lib/macro"
 import { PORTFOLIO_ANALYSIS_HREF, PORTFOLIO_HREF, PORTFOLIO_PERFORMANCE_HREF } from "@/lib/portfolio"
+import { QUANT_HMM_HREF, QUANT_SECTIONS } from "@/lib/quant"
 import {
   ANALYSIS_HREF,
   SELECTED_STOCKS_HREF,
@@ -58,6 +59,8 @@ const ADMIN_PAGES: Record<string, string> = {
  * /macro                    -> Macro / Outlook
  * /macro/data               -> Macro / Data
  * /macro/analysis/<id>      -> Macro / AI Analysis / Report
+ * /quant/hmm                -> Quant / HMM
+ * /quant/hmm/<id>           -> Quant / HMM / Run
  * The exchange crumb opens the company list filtered by that exchange.
  */
 function crumbs(pathname: string): Crumb[] {
@@ -109,6 +112,14 @@ function crumbs(pathname: string): Crumb[] {
       segments[1] === "performance"
         ? { label: "Performance", href: PORTFOLIO_PERFORMANCE_HREF }
         : { label: "Position", href: PORTFOLIO_HREF },
+    ]
+  }
+  if (segments[0] === "quant") {
+    const section = QUANT_SECTIONS.find((s) => s.href === `/quant/${segments[1] ?? ""}`) ?? QUANT_SECTIONS[0]
+    return [
+      { label: "Quant", href: QUANT_HMM_HREF },
+      { label: section.title, href: section.href },
+      ...(segments[1] === "hmm" && segments.length > 2 ? [{ label: "Run", href: pathname }] : []),
     ]
   }
   if (segments[0] === "macro") {

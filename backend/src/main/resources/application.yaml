@@ -88,6 +88,7 @@ spring:
         - classpath:db/V1.0.60__schema_portfolio_analysis.sql     # Portfolio > Analysis: AI recommendations (runs, candidates, lessons)
         - classpath:db/V1.0.61__schema_portfolio_analysis_steps.sql # Portfolio > Analysis: fundamental only, or fundamental then technical
         - classpath:db/V1.0.62__schema_macro_weather.sql          # weather sources of Ingestion > Macro; the macro agents' climate reading
+        - classpath:db/V1.0.65__schema_quant_hmm.sql              # Quant > HMM: training runs of the HMM models and the stored fits
       data-locations:
         - classpath:db/V1.0.4__data_HRTA_financials.sql
         - classpath:db/V1.0.5__data_HRTA_market.sql

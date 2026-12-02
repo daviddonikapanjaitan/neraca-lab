@@ -999,6 +999,17 @@ Portfolio › Analysis: AI recommendations (sell, decrease, hold, increase, buy,
 `llm_usage.portfolio_analysis_id` (→ run, cascade) holds the model calls of a run. `ck_ingestion_job_type` lists
 `PORTFOLIO_ANALYSIS` (re-created by V1.0.10 and V1.0.14 on every start). Details: [PORTFOLIO_DOCS.md](PORTFOLIO_DOCS.md).
 
+### 4.20 Quant › HMM (`V1.0.65__schema_quant_hmm.sql`)
+
+Hidden Markov model runs of Quant › HMM (research only, no vote in any score).
+
+| Table | Columns | Notes |
+|---|---|---|
+| `quant_hmm_run` | `run_id` PK, `model_code`, `asset_kind` (INDEX / STOCK), `asset_code`, `exchange`, `basis` (PRICE / TOTAL_RETURN), `robustness`, `status` (QUEUED / RUNNING / SUCCEEDED / FAILED), `stage`, `error`, `requested_by` → `users` (set null), `requested_by_name`, `created_at`, `started_at`, `finished_at`, `last_day`, `summary`, `result` (JSONB) | indexes `(created_at DESC)`, `(model_code, created_at DESC)`; runs left active by a restart are failed at the next start |
+| `quant_hmm_fit` | `fit_key` CHAR(64) PK (SHA-256 of the settings and the standardised training data), `states`, `prior`, `train_months`, `model` JSONB, `log_likelihood`, `seed`, `iterations`, `converged`, `created_at` | stored fits reused by later runs; safe to empty |
+
+Details: [QUANT_DOCS.md](QUANT_DOCS.md).
+
 ## 5. Views (`V1.0.3__views.sql`)
 
 Deep-value checklist in the style of "Roaring Kitty" (Keith Gill): balance sheet first, then

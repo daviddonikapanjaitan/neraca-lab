@@ -20,6 +20,7 @@ import type {
   AnalysisRun as PortfolioAnalysisRun,
 } from "@/lib/portfolio-analysis"
 import { performanceQuery, type Performance } from "@/lib/portfolio-performance"
+import type { HmmModel, HmmRunDetail, HmmRunList } from "@/lib/quant"
 import type { Scorecards } from "@/lib/scorecards"
 import type {
   TechnicalScreeningOptions,
@@ -191,6 +192,17 @@ export const getPortfolioAnalysis = cache((id: string) =>
 /** GET /api/v1/portfolio/performance?range= (Portfolio > Performance) */
 export const getPortfolioPerformance = cache((range: string) =>
   get<Performance>(`/api/v1/portfolio/performance${performanceQuery(range)}`)
+)
+
+/** GET /api/v1/quant/hmm/models (Quant > HMM: the models) */
+export const getHmmModels = cache(() => get<HmmModel[]>("/api/v1/quant/hmm/models"))
+
+/** GET /api/v1/quant/hmm/runs (Quant > HMM: the latest runs, without results) */
+export const getHmmRuns = cache(() => get<HmmRunList>("/api/v1/quant/hmm/runs"))
+
+/** GET /api/v1/quant/hmm/runs/{id} (one run and, once it succeeded, its result) */
+export const getHmmRun = cache((id: string) =>
+  get<HmmRunDetail>(`/api/v1/quant/hmm/runs/${encodeURIComponent(id)}`)
 )
 
 /** GET /api/v1/companies/profiles/status?exchange= (IDX company profiles card) */

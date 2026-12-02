@@ -676,8 +676,8 @@ changes the upload's status. Switch off with `neracalab.ingestion.rag-after-uplo
 
 ## 5. Tests
 
-The full backend suite (2026-12-01): 1,081 tests in 201 classes, 21 min 17 s, all passing; `DerivedDataRefreshTest`
-(every company's derived data, ~1,020 companies since the ICMD import) takes 8 min 37 s. A run is watched while it runs (finished test classes
+The full backend suite (2026-12-03): 1,094 tests in 204 classes, 23 min 3 s, all passing; `DerivedDataRefreshTest`
+(every company's derived data, ~1,020 companies since the ICMD import) takes 9 min 9 s. A run is watched while it runs (finished test classes
 in `target/surefire-reports`, `jstack` of the surefire fork): past 30 minutes or 13 minutes without a finished class it
 is stuck. An interrupted run can leave its Maven / surefire `java` processes alive (2.5 GB, the same `target`): stop
 them before the next run.

@@ -521,3 +521,6 @@ runs list (refreshed while one runs); the report (polled every 3 s while it runs
 for the agents' reasoning), sectors and cash before / after, the limits checked, how the stocks were chosen, the stocks
 analysed and left out, notes, model usage. Details: [PORTFOLIO_DOCS.md](PORTFOLIO_DOCS.md).
 
+## Quant
+
+Sidebar › Quant (between Companies and Portfolio, permission COMPANIES): **HMM** (`/quant/hmm`) - the HMM models (description, features, settings, robustness grid, research verdict, runs), Train a model (model; an index or a stock searched by ticker or name, or a quick pick; total return or price for stocks; the robustness grid on / off) and the runs (refreshed while one runs; delete); a run (`/quant/hmm/{id}`, polled every 2.5 s while it runs) in six tabs: Model summary, Backtest (growth of 1, results by period, the asset with the regime in force and the exposure), Regimes (inputs, state probabilities, return by regime, states, fits, monthly regimes), Robustness (share of variants beating, heatmap, every variant, which setting matters), Distribution, Q-Q & tail risk. **GARCH** and **Backtest** are placeholders (later). Code: `components/quant/`, `lib/quant.ts`, `app/api/quant/hmm/`. Details: [QUANT_DOCS.md](QUANT_DOCS.md).
