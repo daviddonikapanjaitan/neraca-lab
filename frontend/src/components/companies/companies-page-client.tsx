@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState, useTransition } from "react"
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -11,6 +11,7 @@ import {
   GaugeIcon,
   LineChartIcon,
   LoaderIcon,
+  RefreshCwIcon,
   SearchIcon,
 } from "lucide-react"
 
@@ -18,8 +19,8 @@ import { EmptyState } from "@/components/empty-state"
 import { SortIcon, type SortDir } from "@/components/sort-icon"
 import { StatTile } from "@/components/stat-tile"
 import { Badge } from "@/components/ui/badge"
-import { buttonVariants } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -40,9 +41,17 @@ import {
 import { RequestError, requestJson } from "@/lib/client-api"
 import { EMPTY, formatDate, formatNumber, formatTimestamp } from "@/lib/format"
 import { companiesHref, companyHref } from "@/lib/links"
-import { quantScoresUrl, scoreTone, VERDICT_LABELS, type QuantScore, type QuantScoreBoard } from "@/lib/scorecards"
+import {
+  quantScoresRefreshUrl,
+  quantScoresUrl,
+  scoreTone,
+  VERDICT_LABELS,
+  type QuantScore,
+  type QuantScoreBoard,
+} from "@/lib/scorecards"
 import {
   STANCE_LABELS,
+  technicalScoresRefreshUrl,
   technicalScoresUrl,
   type TechnicalScoreBoard,
   type TechnicalScoreRow,
@@ -81,13 +90,31 @@ type TechnicalScores = Loaded<TechnicalScoreBoard, TechnicalScoreRow>
 /** A company of the list with its overall Fundamental and Technical Score (null: unknown or not loaded yet). */
 type Row = CompanySummary & { quantScore: number | null; technicalScore: number | null }
 
-/** Loads a score board of an exchange; the board of another exchange (the list changed) is not shown. */
+/** A score board with its "Refresh scores" state. */
+type ScoreBoardState<B, S> = {
+  scores: Loaded<B, S>
+  /** a refresh of this board is running */
+  refreshing: boolean
+  /** why the last refresh failed (the stored board stays shown) */
+  refreshError: string | null
+  /** computes the board again on the backend and shows the result */
+  refresh: () => Promise<void>
+}
+
+/**
+ * Loads the stored score board of an exchange (the backend computes nothing on a visit: the board is the one of the
+ * last "Refresh scores"); {@code refresh} computes it again (POST). The board of another exchange (the list changed) is
+ * not shown.
+ */
 function useScoreBoard<B extends { scores: S[] }, S extends { ticker: string }>(
   exchange: string,
   url: string,
+  refreshUrl: string,
   failure: string
-): Loaded<B, S> {
+): ScoreBoardState<B, S> {
   const [scores, setScores] = useState<Loaded<B, S>>({ state: "loading", exchange })
+  const [refreshing, setRefreshing] = useState<{ exchange: string } | null>(null)
+  const [refreshError, setRefreshError] = useState<{ exchange: string; message: string } | null>(null)
   useEffect(() => {
     const abort = new AbortController()
     requestJson<B>(url, { signal: abort.signal })
@@ -101,7 +128,29 @@ function useScoreBoard<B extends { scores: S[] }, S extends { ticker: string }>(
       })
     return () => abort.abort()
   }, [exchange, url, failure])
-  return scores.exchange === exchange ? scores : { state: "loading", exchange }
+  const refresh = useCallback(async () => {
+    setRefreshing({ exchange })
+    setRefreshError(null)
+    try {
+      const { body } = await requestJson<B>(refreshUrl, { method: "POST" })
+      // the result of the exchange asked for; a list switched to another exchange meanwhile ignores it
+      setScores((prev) =>
+        prev.exchange === exchange
+          ? { state: "ready", exchange, board: body, byTicker: new Map(body.scores.map((s) => [s.ticker, s])) }
+          : prev
+      )
+    } catch (e: unknown) {
+      setRefreshError({ exchange, message: e instanceof RequestError ? e.message : failure })
+    } finally {
+      setRefreshing((prev) => (prev?.exchange === exchange ? null : prev))
+    }
+  }, [exchange, refreshUrl, failure])
+  return {
+    scores: scores.exchange === exchange ? scores : { state: "loading", exchange },
+    refreshing: refreshing?.exchange === exchange,
+    refreshError: refreshError?.exchange === exchange ? refreshError.message : null,
+    refresh,
+  }
 }
 
 function compare(a: Row, b: Row, key: SortKey): number {
@@ -127,19 +176,30 @@ export function CompaniesPageClient({
   const [sector, setSector] = useState(ALL_SECTORS)
   const [sortKey, setSortKey] = useState<SortKey>("ticker")
   const [sortDir, setSortDir] = useState<SortDir>("asc")
-  // the overall Fundamental Score of every company (the Quant Score board), loaded after the list (a few seconds when
-  // the backend has not kept them)
-  const current: Scores = useScoreBoard<QuantScoreBoard, QuantScore>(
+  // the overall Fundamental and Technical Score of every company: the boards stored by the last "Refresh scores",
+  // read after the list (a visit computes nothing); the button computes both again (seconds / 15 - 40 seconds)
+  const fundamentalBoard = useScoreBoard<QuantScoreBoard, QuantScore>(
     list.exchange,
     quantScoresUrl(list.exchange),
+    quantScoresRefreshUrl(list.exchange),
     "The Fundamental Scores could not be loaded."
   )
-  // the overall Technical Score of every company (15 - 40 seconds when the backend has not kept them)
-  const technical: TechnicalScores = useScoreBoard<TechnicalScoreBoard, TechnicalScoreRow>(
+  const technicalBoard = useScoreBoard<TechnicalScoreBoard, TechnicalScoreRow>(
     list.exchange,
     technicalScoresUrl(list.exchange),
+    technicalScoresRefreshUrl(list.exchange),
     "The Technical Scores could not be loaded."
   )
+  const current: Scores = fundamentalBoard.scores
+  const technical: TechnicalScores = technicalBoard.scores
+  const refreshing = fundamentalBoard.refreshing || technicalBoard.refreshing
+  const refreshFundamental = fundamentalBoard.refresh
+  const refreshTechnical = technicalBoard.refresh
+  const refreshScores = useCallback(() => {
+    // both boards at once: the Fundamental column fills after seconds, the Technical one after 15 - 40 seconds
+    void refreshFundamental()
+    void refreshTechnical()
+  }, [refreshFundamental, refreshTechnical])
   const byTicker = current.state === "ready" ? current.byTicker : null
   const technicalByTicker = technical.state === "ready" ? technical.byTicker : null
 
@@ -296,6 +356,18 @@ export function CompaniesPageClient({
       {/* Table */}
       <Card className={cn("transition-opacity", pending && "opacity-60")}>
         <CardHeader>
+          <CardAction>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={refreshScores}
+              disabled={refreshing || current.state === "loading" || technical.state === "loading"}
+              title="Compute every company's Fundamental (Score) and Technical (Score) again"
+            >
+              <RefreshCwIcon className={cn("size-3.5", refreshing && "animate-spin")} />
+              {refreshing ? "Refreshing scores…" : "Refresh scores"}
+            </Button>
+          </CardAction>
           <CardTitle>{list.exchange} companies</CardTitle>
           <CardDescription>
             {filtersActive
@@ -307,12 +379,12 @@ export function CompaniesPageClient({
               <span>
                 Fundamental (Score): the overall of the six fundamental agents of the Fundamental (Score) tab (preset
                 rules, no AI)
-                {current.state === "ready" &&
-                  ` · ${current.board.scored} of ${current.board.companies} scored, computed ${formatTimestamp(current.board.computedAt)}`}
-                {current.state === "loading" && " · computing…"}
-                {current.state === "error" && (
-                  <span className="text-rose-600 dark:text-rose-400"> · not available: {current.message}</span>
-                )}
+                <BoardNote
+                  scores={current}
+                  refreshing={fundamentalBoard.refreshing}
+                  refreshError={fundamentalBoard.refreshError}
+                  computing="computing… (a few seconds)"
+                />
               </span>
             </span>
             <span className="mt-1 flex items-start gap-1.5">
@@ -320,12 +392,12 @@ export function CompaniesPageClient({
               <span>
                 Technical (Score): the overall of the four technical agents (Murphy, Keith Gill, Paul Tudor Jones,
                 Druckenmiller) of the Technical (Score) tab (preset rules on the daily prices, no AI)
-                {technical.state === "ready" &&
-                  ` · ${technical.board.scored} of ${technical.board.companies} scored, computed ${formatTimestamp(technical.board.computedAt)}`}
-                {technical.state === "loading" && " · computing… (up to a minute when not kept)"}
-                {technical.state === "error" && (
-                  <span className="text-rose-600 dark:text-rose-400"> · not available: {technical.message}</span>
-                )}
+                <BoardNote
+                  scores={technical}
+                  refreshing={technicalBoard.refreshing}
+                  refreshError={technicalBoard.refreshError}
+                  computing="computing… (up to a minute)"
+                />
               </span>
             </span>
           </CardDescription>
@@ -456,6 +528,39 @@ export function CompaniesPageClient({
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+/**
+ * The state of a score board after its description: when it was computed (by the last "Refresh scores"), not computed
+ * yet, computing, or why it is not available.
+ */
+function BoardNote({
+  scores,
+  refreshing,
+  refreshError,
+  computing,
+}: {
+  scores: Loaded<{ computedAt: string | null; scored: number; companies: number }, unknown>
+  refreshing: boolean
+  refreshError: string | null
+  computing: string
+}) {
+  return (
+    <>
+      {refreshing && ` · ${computing}`}
+      {!refreshing && scores.state === "loading" && " · loading…"}
+      {!refreshing && scores.state === "ready" &&
+        (scores.board.computedAt
+          ? ` · ${scores.board.scored} of ${scores.board.companies} scored, computed ${formatTimestamp(scores.board.computedAt)}`
+          : " · not computed yet: click Refresh scores")}
+      {scores.state === "error" && (
+        <span className="text-rose-600 dark:text-rose-400"> · not available: {scores.message}</span>
+      )}
+      {refreshError && (
+        <span className="text-rose-600 dark:text-rose-400"> · refresh failed: {refreshError}</span>
+      )}
+    </>
   )
 }
 

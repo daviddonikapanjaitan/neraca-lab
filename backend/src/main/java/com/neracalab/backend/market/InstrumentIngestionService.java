@@ -54,6 +54,12 @@ public class InstrumentIngestionService implements InstrumentIngestion {
     static final String PRODUCT = "*";
     /** Days a product's rate may be older than its price (a holiday of the currency market). */
     static final int RATE_GAP_DAYS = 5;
+    /** A Forex close this far (a fraction) from the ECB rate of its day and from the previous close is a bad print. */
+    static final double OFF_REFERENCE = 0.02;
+    /** ... judged only when the ECB rate moved at most this much (a fraction) since its previous fix. */
+    static final double REFERENCE_CALM = 0.01;
+    /** Days the previous ECB fix may lie before the day judged (and the ECB rates fetched before the window). */
+    static final int REFERENCE_GAP_DAYS = 7;
 
     private final InstrumentRepository repository;
     private final YahooChartClient yahoo;
@@ -157,17 +163,30 @@ public class InstrumentIngestionService implements InstrumentIngestion {
         List<Candle> window = received.stream()
                 .filter(b -> !b.date().isBefore(keepFrom) && !b.date().isAfter(lastCompleted))
                 .toList();
+        // a currency pair's ECB reference rates over the window (one request): the days whose Yahoo close is a bad
+        // print the range check cannot see (USD/IDR 2026-11/12: the close 3-4% low and sent as the day's low too, or
+        // as a one-value bar) are dropped as well, and every unusable day gets the ECB rate
+        TreeMap<LocalDate, Double> reference = market == Market.FOREX && inconsistentCheckable(instrument)
+                ? referenceRates(instrument, from.minusDays(REFERENCE_GAP_DAYS), lastCompleted) : new TreeMap<>();
+        List<LocalDate> offReference = offReference(window, reference, repository.closeBefore(instrument.code(), from).orElse(null));
+        if (!offReference.isEmpty()) {
+            log.info("{} {}: {} close(s) off the {} reference rate dropped {}", market, instrument.code(),
+                    offReference.size(), fx.name(), offReference);
+            Set<LocalDate> off = Set.copyOf(offReference);
+            window = window.stream().filter(b -> !off.contains(b.date())).toList();
+            inconsistent.addAll(offReference);
+        }
         List<Candle> bars = window;
         // the days Yahoo sent inconsistent, within the window, get the ECB reference rate of the day instead (stored
         // as source 'ecb'); a day without one is deleted - no close is known for it
         List<LocalDate> unusable = inconsistent.stream()
-                .filter(d -> !d.isBefore(keepFrom) && !d.isAfter(lastCompleted)).toList();
-        List<Candle> referenceBars = referenceBars(instrument, unusable);
+                .filter(d -> !d.isBefore(keepFrom) && !d.isAfter(lastCompleted)).distinct().sorted().toList();
+        List<Candle> referenceBars = referenceBars(reference, unusable);
         List<LocalDate> filled = referenceBars.stream().map(Candle::date).toList();
         List<LocalDate> unfilled = unusable.stream().filter(d -> !filled.contains(d)).toList();
         int deleted = unfilled.isEmpty() ? 0 : repository.delete(instrument.code(), unfilled);
         if (!inconsistent.isEmpty()) {
-            log.info("{} {}: {} bar(s) with a close outside their range dropped {}; {} filled with the {} reference "
+            log.info("{} {}: {} bar(s) dropped (close outside its range or off the reference rate) {}; {} filled with the {} reference "
                             + "rate {}, {} stored without one deleted", market, instrument.code(), inconsistent.size(),
                     inconsistent, filled.size(), fx.name(), filled, deleted);
         }
@@ -210,26 +229,72 @@ public class InstrumentIngestionService implements InstrumentIngestion {
      * same minute). Empty for a code that is no currency pair of six letters, and when the ECB has no rate or does not
      * answer - the day then stays empty (never a failed ingestion).
      */
-    List<Candle> referenceBars(Instrument instrument, List<LocalDate> days) {
+    static List<Candle> referenceBars(TreeMap<LocalDate, Double> reference, List<LocalDate> days) {
+        return days.stream().sorted().distinct()
+                .filter(reference::containsKey)
+                .map(d -> {
+                    double rate = reference.get(d);
+                    return Candle.daily(d, rate, rate, rate, rate, rate, 0);
+                })
+                .toList();
+    }
+
+    /** A Forex pair's code of two ISO currencies (USDIDR): the ECB has reference rates for it. */
+    private static boolean inconsistentCheckable(Instrument instrument) {
+        return instrument.code().length() == 6 && !instrument.symbol().contains(PRODUCT);
+    }
+
+    /**
+     * The ECB reference rates (FxRateProvider, Frankfurter) of a currency pair from {@code from} to {@code to}, by day;
+     * empty when the ECB does not answer (never a failed ingestion: the bars are then stored unchecked).
+     */
+    TreeMap<LocalDate, Double> referenceRates(Instrument instrument, LocalDate from, LocalDate to) {
         String code = instrument.code();
-        if (days.isEmpty() || instrument.market() != Market.FOREX || code.length() != 6) {
-            return List.of();
-        }
-        List<LocalDate> sorted = days.stream().sorted().toList();
+        TreeMap<LocalDate, Double> rates = new TreeMap<>();
         try {
-            Set<LocalDate> wanted = Set.copyOf(sorted);
-            return fx.fetch(code.substring(0, 3), code.substring(3), sorted.getFirst(), sorted.getLast()).stream()
-                    .filter(r -> r.date() != null && wanted.contains(r.date()) && r.rate() != null && r.rate().signum() > 0)
-                    .map(r -> {
-                        double rate = r.rate().doubleValue();
-                        return Candle.daily(r.date(), rate, rate, rate, rate, rate, 0);
-                    })
-                    .sorted(java.util.Comparator.comparing(Candle::date))
-                    .toList();
+            List<FxRateProvider.FxRate> fetched = fx.fetch(code.substring(0, 3), code.substring(3), from, to);
+            if (fetched != null) {
+                fetched.stream()
+                        .filter(r -> r.date() != null && r.rate() != null && r.rate().signum() > 0)
+                        .forEach(r -> rates.put(r.date(), r.rate().doubleValue()));
+            }
         } catch (RuntimeException e) {
-            log.warn("{}: no {} reference rate for {}: {}", code, fx.name(), sorted, e.getMessage());
-            return List.of();
+            log.warn("{}: no {} reference rate {} - {}: {}", code, fx.name(), from, to, e.getMessage());
         }
+        return rates;
+    }
+
+    /**
+     * The days of a currency pair's Yahoo bars that are bad prints by the ECB reference rate, oldest first: the close
+     * more than {@link #OFF_REFERENCE} away from the ECB rate of the same day and from the previous accepted close,
+     * while the ECB rate itself moved at most {@link #REFERENCE_CALM} since its previous fix (at most
+     * {@link #REFERENCE_GAP_DAYS} before). A flagged day is replaced by the ECB rate, so the next day is judged against
+     * that. USD/IDR 2026-12-02: Yahoo 17,852.40 (one-value bar), ECB 18,412, previous close 18,249 - dropped; 2026-11-12 /
+     * 13 / 17 / 19 the same (closes 3-4% low, sent as the day's low). A real move shows in the ECB rate too, and a lasting
+     * Yahoo - ECB gap (2009, 2013) in the previous close: neither is flagged. Days without an ECB rate are not judged.
+     * USD/IDR 2001 - 2026: 33 of about 6,500 days.
+     */
+    static List<LocalDate> offReference(List<Candle> bars, TreeMap<LocalDate, Double> reference, Double closeBefore) {
+        List<LocalDate> off = new ArrayList<>();
+        if (reference.isEmpty()) {
+            return off;
+        }
+        Double previous = closeBefore;
+        for (Candle b : bars) {
+            Double rate = reference.get(b.date());
+            Map.Entry<LocalDate, Double> previousFix = reference.lowerEntry(b.date());
+            boolean judged = rate != null && previousFix != null
+                    && !previousFix.getKey().isBefore(b.date().minusDays(REFERENCE_GAP_DAYS))
+                    && Math.abs(rate / previousFix.getValue() - 1) <= REFERENCE_CALM;
+            if (judged && Math.abs(b.close() / rate - 1) > OFF_REFERENCE
+                    && (previous == null || Math.abs(b.close() / previous - 1) > OFF_REFERENCE)) {
+                off.add(b.date());
+                previous = rate;
+            } else {
+                previous = b.close();
+            }
+        }
+        return off;
     }
 
     /**

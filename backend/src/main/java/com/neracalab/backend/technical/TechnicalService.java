@@ -838,11 +838,13 @@ public class TechnicalService {
     /** The market context of an exchange (cached by the fingerprint of its prices and the index). */
     MarketContext marketContext(Exchange exchange) {
         String key = "market:" + exchange.code() + ":" + exchangeFingerprint(exchange) + ":" + indexFingerprint();
-        return (MarketContext) cache.get(key, k -> buildMarketContext(exchange));
+        // the index bars are read (and cached) before: a Caffeine loader must not load another entry of the same
+        // cache - with both missing (after a restart) that failed with "Recursive update" (HTTP 500)
+        List<Candle> index = indexBars();
+        return (MarketContext) cache.get(key, k -> buildMarketContext(exchange, index));
     }
 
-    private MarketContext buildMarketContext(Exchange exchange) {
-        List<Candle> index = indexBars();
+    private MarketContext buildMarketContext(Exchange exchange, List<Candle> index) {
         List<Listing> universe = repository.universe(exchange);
         // the latest day of the index or of any listing (the index is fetched by the refresh, the prices by the price
         // ingestion: either may be a day ahead of the other)

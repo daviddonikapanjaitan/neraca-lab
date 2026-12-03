@@ -122,7 +122,10 @@ prices about 1 s.
 **Caching.** Daily bars, indicator series, the IHSG bars and the market context are kept in a Caffeine cache
 (`cache-size` 200, `cache-ttl` 12 h). Keys carry a fingerprint of the stored data (count, last date, sums of close,
 adjusted close and volume), so new prices or a provider re-adjustment are used at the next request; the refresh clears
-the cache.
+the cache. A loader must never load another entry of the same cache (Caffeine refuses with "Recursive update"):
+`TechnicalService.marketContext` reads the IHSG bars first and only then builds the market context. Until 2026-12-04
+it read them inside the loader, so the first Technical (Score) board after a restart (both entries missing) failed
+with HTTP 500.
 
 **Nightly job.** `TechnicalSchedule` (`neracalab.technical.schedule`, on by default, 19:00 Asia/Jakarta, Monday - Friday)
 starts the refresh after the evening price run. One refresh runs at a time (a single backend instance; no
@@ -273,15 +276,18 @@ Technicals, without the chart.
 | Method | Path | Permission | Returns |
 |---|---|---|---|
 | GET | `/api/v1/technical/{exchange}/{ticker}/score` | COMPANIES | the summary of `GET .../summary` with `technicalScore` {overall, stance, agents [{preset, name, score, raw, maxScore, stance}], stances, summary, method} |
-| GET | `/api/v1/companies/technical-scores?exchange=IDX` | COMPANIES | every company: `ticker`, `overall`, `stance`, `agentsBuying`, `agents`, `asOfDate`, `error` (no prices); `companies`, `scored`, `computedAt`, `millis`, `cached` |
+| GET | `/api/v1/companies/technical-scores?exchange=IDX` | COMPANIES | every company: `ticker`, `overall`, `stance`, `agentsBuying`, `agents`, `asOfDate`, `error` (no prices); `companies`, `scored`, `computedAt`, `millis`, `cached`: the board stored by the last refresh, nothing computed (before it `computedAt` null, no scores) |
+| POST | `/api/v1/companies/technical-scores/refresh?exchange=IDX` | COMPANIES | computes every company's Technical Score again (15 - 40 s) and stores it in `company_score_board` (the company list's "Refresh scores") |
 
 The list's scores (`company.score.TechnicalScoreBoard`) are those of the tab: `TechnicalService.companySummaries` reads
 every company of the exchange in one pass - one listing query and one market context instead of one each, the same
 snapshot (`indicator_snapshot`, reused while its inputs are unchanged) and the same daily indicators, without filling the
-chart cache - 12 companies at a time. 938 IDX companies take 15 - 40 s; the board is kept in memory per exchange until the
-exchange's prices, the exchange rates or IHSG change (`TechnicalService.pricesFingerprint`) or after
-`neracalab.companies.technical-score-ttl` (1 hour). The column shows a skeleton until then, sorts with the best score
-first and opens `?tab=technical`.
+chart cache - 12 companies at a time. 938 IDX companies take 15 - 40 s. Since 2026-12-04 the company list computes
+nothing on a visit: it shows the board stored by the last "Refresh scores" (`TechnicalScoreBoard.stored`, table
+`company_score_board`), and only the button (`TechnicalScoreBoard.refresh`) computes it again. Portfolio > Analysis
+still uses `board()`, kept in memory per exchange until the exchange's prices, the exchange rates or IHSG change
+(`TechnicalService.pricesFingerprint`) or after `neracalab.companies.technical-score-ttl` (1 hour); a refresh also
+fills that memory board. The column sorts with the best score first and opens `?tab=technical`.
 
 Tests: `TechnicalScoreTest` (the 0 - 100 mapping and clamping, the average, the stance bands, the summary sentence, the
 real HRTA summaries), `TechnicalScoreBoardTest` (every IDX company listed, each overall and stance equal to its tab,

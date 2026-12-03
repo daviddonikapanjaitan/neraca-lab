@@ -2,6 +2,7 @@ package com.neracalab.backend.company.score;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -95,11 +96,38 @@ class TechnicalScoreBoardTest {
         assertThat(second.scores()).isEqualTo(first.scores());
     }
 
+    /**
+     * The company list shows the board of the last "Refresh scores" (stored in company_score_board), whatever is kept
+     * in memory: a visit computes nothing.
+     */
+    @Test
+    void theListShowsTheBoardOfTheLastRefreshAndComputesNothing() {
+        Board refreshed = board.refresh("idx", "test");
+        assertThat(refreshed.cached()).isFalse();
+        board.clear();      // nothing in memory: the list's board comes from the table
+        Board shown = board.stored("IDX");
+        assertThat(shown.cached()).isTrue();
+        assertThat(shown.computedAt()).isAtSameInstantAs(refreshed.computedAt());
+        assertThat(shown.companies()).isEqualTo(refreshed.companies());
+        assertThat(shown.scored()).isEqualTo(refreshed.scored());
+        assertThat(shown.scores()).isEqualTo(refreshed.scores());
+        assertThat(board.stored("IDX").computedAt()).isAtSameInstantAs(refreshed.computedAt());
+    }
+
     @Test
     void theApi() throws Exception {
+        // the list's "Refresh scores" computes and stores the board; a visit (GET) shows the stored one
+        mvc.perform(post("/api/v1/companies/technical-scores/refresh?exchange=IDX"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exchange").value("IDX"))
+                .andExpect(jsonPath("$.cached").value(false))
+                .andExpect(jsonPath("$.scores[0].ticker").exists());
+        mvc.perform(post("/api/v1/companies/technical-scores/refresh?exchange=XYZ")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/companies/technical-scores?exchange=IDX"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.exchange").value("IDX"))
+                .andExpect(jsonPath("$.cached").value(true))
+                .andExpect(jsonPath("$.computedAt").isString())
                 .andExpect(jsonPath("$.scores[0].ticker").exists())
                 .andExpect(jsonPath("$.scored").isNumber());
         mvc.perform(get("/api/v1/companies/technical-scores?exchange=XYZ")).andExpect(status().isBadRequest());

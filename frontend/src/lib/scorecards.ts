@@ -69,7 +69,8 @@ export type QuantScore = {
 /** GET /api/v1/companies/quant-scores?exchange= */
 export type QuantScoreBoard = {
   exchange: string
-  computedAt: string
+  /** null before the first "Refresh scores" (no scores stored yet) */
+  computedAt: string | null
   millis: number
   cached: boolean
   companies: number
@@ -81,6 +82,11 @@ export type QuantScoreBoard = {
 
 export function quantScoresUrl(exchange: string): string {
   return `/api/companies/quant-scores?${new URLSearchParams({ exchange })}`
+}
+
+/** POST: computes every Fundamental Score of the exchange again and stores the board (the list's "Refresh scores"). */
+export function quantScoresRefreshUrl(exchange: string): string {
+  return `/api/companies/quant-scores/refresh?${new URLSearchParams({ exchange })}`
 }
 
 export const VERDICT_LABELS: Record<Verdict, string> = {

@@ -89,7 +89,7 @@ class CompanyCurrencyConversionTest {
         }
     }
 
-    /** SMDR FY2025 (2025-01-01 - 2025-12-31): close 16,709 on 2025-12-31, average 16,451.41 of 256 closes. */
+    /** SMDR FY2025 (2025-01-01 - 2025-12-31): close 16,709 on 2025-12-31, average 16,458.58 of 257 closes (ECB rates on the bad Yahoo days). */
     @Test
     void smdrFy2025() {
         assumeTrue(stored("SELECT count(*) FROM instrument_daily WHERE instrument_code = 'USDIDR' "
@@ -106,8 +106,10 @@ class CompanyCurrencyConversionTest {
         assertThat(rate.closingRate()).isEqualByComparingTo("16709");
         assertThat(rate.closingRateDate()).isEqualTo(LocalDate.of(2025, 12, 31));
         // 257 closes since the Forex days Yahoo sent with a close outside their range carry the ECB rate (2025-06-17
-        // 16,297, 06-19 16,384, 10-31 16,662; InstrumentIngestionService.referenceBars); 16,451.41 of 256 before
-        assertThat(rate.averageRate().setScale(2, RoundingMode.HALF_UP)).isEqualByComparingTo("16455.07");
+        // 16,297, 06-19 16,384, 10-31 16,662; InstrumentIngestionService.referenceBars); 16,451.41 of 256 before.
+        // Since 2026-12-04 also the closes far off the ECB rate inside their range (2025-06-12 16,221, 10-28 16,616;
+        // InstrumentIngestionService.offReference): 16,455.07 before
+        assertThat(rate.averageRate().setScale(2, RoundingMode.HALF_UP)).isEqualByComparingTo("16458.58");
         assertThat(rate.averageDays()).isEqualTo(257);
     }
 

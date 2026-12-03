@@ -6,10 +6,12 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.neracalab.backend.auth.AuthenticatedUser;
 import com.neracalab.backend.auth.Permission;
 import com.neracalab.backend.auth.RequiresPermission;
 import com.neracalab.backend.company.CompanyService.CompanyNotFoundException;
@@ -26,9 +28,14 @@ import com.neracalab.backend.company.score.ScorecardService.Scorecards;
  *   <li>{@code GET /api/v1/companies/{exchange}/{ticker}/scorecards} - the Quant Score tab of a company: the six
  *       fundamental agents' scorecards</li>
  *   <li>{@code GET /api/v1/companies/quant-scores?exchange=IDX} - the overall score of every company of the exchange
- *       (the sortable column of the company list; {@link QuantScoreBoard}, kept in memory)</li>
+ *       (the sortable column of the company list; {@link QuantScoreBoard}): the board stored by the last refresh,
+ *       nothing computed (before the first refresh: {@code computedAt} null, no scores)</li>
+ *   <li>{@code POST /api/v1/companies/quant-scores/refresh?exchange=IDX} - computes it again and stores it (the
+ *       list's "Refresh scores" button; a few seconds)</li>
  *   <li>{@code GET /api/v1/companies/technical-scores?exchange=IDX} - the overall Technical Score of every company of
- *       the exchange (the company list's Technical (Score) column; {@link TechnicalScoreBoard}, kept in memory)</li>
+ *       the exchange (the company list's Technical (Score) column; {@link TechnicalScoreBoard}): stored, as above</li>
+ *   <li>{@code POST /api/v1/companies/technical-scores/refresh?exchange=IDX} - computes it again and stores it
+ *       (15 - 40 seconds)</li>
  * </ul>
  */
 @RestController
@@ -49,14 +56,28 @@ public class CompanyScorecardController {
     @RequiresPermission(Permission.COMPANIES)
     @GetMapping("/quant-scores")
     public QuantScoreBoard.Board quantScores(@RequestParam(name = "exchange", defaultValue = "IDX") String exchange) {
-        return board.board(exchange);
+        return board.stored(exchange);
+    }
+
+    @RequiresPermission(Permission.COMPANIES)
+    @PostMapping("/quant-scores/refresh")
+    public QuantScoreBoard.Board refreshQuantScores(
+            @RequestParam(name = "exchange", defaultValue = "IDX") String exchange, AuthenticatedUser user) {
+        return board.refresh(exchange, user.username());
     }
 
     @RequiresPermission(Permission.COMPANIES)
     @GetMapping("/technical-scores")
     public TechnicalScoreBoard.Board technicalScores(
             @RequestParam(name = "exchange", defaultValue = "IDX") String exchange) {
-        return technicalBoard.board(exchange);
+        return technicalBoard.stored(exchange);
+    }
+
+    @RequiresPermission(Permission.COMPANIES)
+    @PostMapping("/technical-scores/refresh")
+    public TechnicalScoreBoard.Board refreshTechnicalScores(
+            @RequestParam(name = "exchange", defaultValue = "IDX") String exchange, AuthenticatedUser user) {
+        return technicalBoard.refresh(exchange, user.username());
     }
 
     @RequiresPermission(Permission.COMPANIES)

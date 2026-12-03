@@ -130,7 +130,11 @@ prefers the filings.
 
 ### 3a. The company list's Quant Score column (`QuantScoreBoard`)
 
-`GET /api/v1/companies/quant-scores?exchange=IDX` (permission COMPANIES): `exchange`, `computedAt`, `millis`, `cached`,
+`GET /api/v1/companies/quant-scores?exchange=IDX` (permission COMPANIES) returns the board stored by the last
+`POST /api/v1/companies/quant-scores/refresh?exchange=IDX` (the company list's "Refresh scores"; table
+`company_score_board`, V1.0.66) and computes nothing; before the first refresh `computedAt` is null and `scores` empty
+(`QuantScoreBoard.stored` / `refresh`; Portfolio &gt; Analysis still uses `QuantScoreBoard.board`, computed on demand and
+kept in memory). Fields: `exchange`, `computedAt`, `millis`, `cached`,
 `companies`, `scored`, `minCoverage`, `riskWeight` and per company `ticker`, `overall`, `verdict`, `financial`,
 `agentsCounted`. Each score comes from `ScorecardService.compute`, the code of the Quant Score tab, on the same data, so
 the list and the tab never differ (`QuantScoreBoardTest` compares HRTA, BBCA, GOTO, AADI, TLKM).
@@ -151,7 +155,8 @@ the list and the tab never differ (`QuantScoreBoardTest` compares HRTA, BBCA, GO
 | GET | `/api/v1/companies/profiles/status?exchange=IDX` | INGESTION | counts, the last upload, the first 50 companies without a listing date |
 | GET | `/api/v1/companies/{exchange}/{ticker}/profile` | COMPANIES | the Profile tab |
 | GET | `/api/v1/companies/{exchange}/{ticker}/scorecards` | COMPANIES | the Quant Score tab |
-| GET | `/api/v1/companies/quant-scores?exchange=IDX` | COMPANIES | the overall of every company (the company list) |
+| GET | `/api/v1/companies/quant-scores?exchange=IDX` | COMPANIES | the overall of every company (the company list): the stored board, nothing computed |
+| POST | `/api/v1/companies/quant-scores/refresh?exchange=IDX` | COMPANIES | computes every company's overall again and stores it (the list's "Refresh scores") |
 
 Frontend route handlers: `POST /api/companies/profiles/upload`, `GET /api/companies/profiles/status`. The company page
 loads the profile and the scorecards on the server beside the detail; when either fails, only its tab shows the error.

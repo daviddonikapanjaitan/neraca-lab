@@ -538,6 +538,8 @@ curl -H "$AUTH"  http://localhost:8080/api/v1/companies/IDX/HRTA/scorecards     
 curl -H "$AUTH" "http://localhost:8080/api/v1/companies/quant-scores?exchange=IDX" # overall Fundamental Score of every company
 curl -H "$AUTH"  http://localhost:8080/api/v1/technical/IDX/HRTA/score          # Technical (Score): four agents, no AI
 curl -H "$AUTH" "http://localhost:8080/api/v1/companies/technical-scores?exchange=IDX" # overall Technical Score of every company
+curl -X POST -H "$AUTH" "http://localhost:8080/api/v1/companies/quant-scores/refresh?exchange=IDX"     # compute and store the Fundamental Scores again
+curl -X POST -H "$AUTH" "http://localhost:8080/api/v1/companies/technical-scores/refresh?exchange=IDX" # compute and store the Technical Scores again
 ```
 
 | Endpoint                                    | Returns                                                                                                                                                                                                                                                                                           |
@@ -1164,13 +1166,13 @@ The backend tests need the Postgres on localhost:5432 (the full stack, or
 `cd backend && docker compose up -d postgres redis`).
 
 ```bash
-(cd backend && ./mvnw test)                      # 1,094 tests
+(cd backend && ./mvnw test)                      # 1,098 tests
 (cd frontend && npm run lint && npm run build)   # type check, lint, production build
 ```
 
-The full backend suite takes 21 - 28 minutes (2026-12-03: 1,094 tests in 204 classes, 23 min 3 s, all passing; the
-slowest are `DerivedDataRefreshTest` 9 min 9 s - the refresh of every company, ~1,020 with periods since the ICMD import -
-`OnePercentRepositoryTest` 85 s, `TechnicalScoreBoardTest` 53 s, `AnalysisControllerTest` 40 s). `PacedHttpClientPaceTest` measures request
+The full backend suite takes 21 - 28 minutes (2026-12-04: 1,098 tests in 204 classes, 23 min 41 s, all passing after one stale SMDR rate fixed; the
+slowest are `DerivedDataRefreshTest` 8 min 53 s - the refresh of every company, ~1,020 with periods since the ICMD import -
+`OnePercentRepositoryTest` 89 s, `TechnicalScoreBoardTest` 62 s, `AnalysisControllerTest` 49 s). `PacedHttpClientPaceTest` measures request
 starts in milliseconds and can fail once under a busy machine (2026-11-08: one gap of 64 ms against 85); run it again
 alone before looking further. Run it while the backend is quiet (no upload or price job: the tests share the
 live database) and one run at a time; a run past 30 minutes or with no test class finishing for 13 minutes is stuck -
@@ -1254,7 +1256,7 @@ Company profiles and Quant Score: `IdxProfileParserTest` (the IDX list, detail a
 notations), `DividendHistoryTest` (yield on the cum-date close, split basis, IDX + Yahoo as one row, USD reporters in
 rupiah, cash / declared / trailing payout), `CombinedProfileTest` (filings first, Yahoo for the gaps) and
 `CompanyProfileControllerTest` (upload, Profile tab, status, scorecards of HRTA, BBCA and AADI, rolled back) and
-`QuantScoreBoardTest` (the company list's column: every company's overall equal to its Fundamental (Score) tab, kept in memory); see
+`QuantScoreBoardTest` (the company list's column: every company's overall equal to its Fundamental (Score) tab, kept in memory; the list shows the board stored by the last "Refresh scores" and computes nothing); see
 `docs/v1_docs/COMPANY_PROFILE_DOCS.md`, section 5.
 Technical (Score): `TechnicalScoreTest` (0 - 100 per agent, the overall, the stance bands, the summary, the real HRTA
 summaries) and `TechnicalScoreBoardTest` (every IDX company's overall and stance equal to its tab, from memory the second

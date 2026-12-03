@@ -469,6 +469,25 @@ off their neighbours: those are the ECB's own rates in the volatile rupiah of 20
 March 2020 crash. Tests: `InstrumentIngestionServiceTest.anInconsistentForexDayIsFilledWithTheEcbRate`,
 `anEcbFailureLeavesTheInconsistentDaysEmpty`.
 
+**Forex bad prints inside their own range: the ECB cross-check (2026-12-04).** Yahoo also sends bad USD/IDR closes
+that the range rule cannot see, because the bad value is the day's low itself or the bar has a single value (open =
+high = low = close): the latest `IDR=X` close was 17,852 while the ECB rate (and Google) stood at about 18,412.
+`InstrumentIngestionService.ingest` now fetches the ECB rates of the whole window once (from 7 days before it, through
+the `FxRateProvider`) for every Forex pair and drops a close (`offReference`) only when all three hold:
+
+| Condition | Threshold | Why |
+|---|---|---|
+| the close is far from the ECB rate of its day | more than 2% (`OFF_REFERENCE`) | Yahoo and the ECB fix at different times; normal gaps stay well under 2% |
+| the close jumped away from the previous accepted close (stored close before the window, `InstrumentRepository.closeBefore`, or none) | more than 2% | a stretch where Yahoo and the ECB legitimately differ (2009, 2013) moves smoothly and is kept |
+| the ECB itself stayed calm: its rate moved at most 1% since its previous fix, at most 7 days earlier | `REFERENCE_CALM` 1%, `REFERENCE_GAP_DAYS` 7 | a real market move shows in both sources and is never replaced |
+
+A dropped day is filled with the ECB rate of that day (`referenceBars`, `source = 'ecb'`), like the range rule's days,
+and counts as the previous accepted close for the next day. An ECB failure is only logged: the bars are stored
+unchecked. A full re-ingestion of the nine pairs on 2026-12-04 left these ECB rows: USD/IDR 77, USD/KRW 63, USD/PHP
+31, USD/MYR 19, AUD/JPY 13, EUR/USD 10, USD/JPY 8, USD/INR 4, USD/CNY 3; the latest USD/IDR row (2026-12-02) is
+18,412. Tests: `InstrumentIngestionServiceTest.aForexCloseFarOffTheEcbRateIsReplacedByIt`,
+`onlyIsolatedClosesOffTheEcbRateAreBadPrints`.
+
 ## 4. Providers
 
 | Provider            | Request                                                                                                          | Symbol (IDX) | Notes                                                                                                   |
@@ -558,7 +577,7 @@ exchange and IHSG; Forex and Commodities are updated from the page.
 | `PacedHttpClientAheadTest`    | an `ahead` request (share counts) starts before the waiting price requests, at the same pace |
 | `PricePropertiesBindingTest`  | `neracalab.prices.throughput` binds from the configuration and its defaults (the record's `@ConstructorBinding`) |
 | `YahooSessionCloseTest` (Forex) | the real IDR=X response of 2026-11-06: 3 and 4 Nov dropped as closes outside their range, 14 / 29 Oct (within 1%) kept; the 2006 range of 9.0 - 9.0 keeps its close |
-| `InstrumentIngestionServiceTest` (Forex) | a dropped day filled with the ECB rate (`source = 'ecb'`), a day without one deleted, an ECB failure leaves the days empty and the job succeeds |
+| `InstrumentIngestionServiceTest` (Forex) | a dropped day filled with the ECB rate (`source = 'ecb'`), a day without one deleted, an ECB failure leaves the days empty and the job succeeds; a close more than 2% off the ECB rate (jumping away from the previous close while the ECB stayed calm) replaced by the ECB rate, a smooth stretch off the ECB kept |
 
 Run with `cd backend && ./mvnw test` (needs the Postgres on localhost:5432).
 

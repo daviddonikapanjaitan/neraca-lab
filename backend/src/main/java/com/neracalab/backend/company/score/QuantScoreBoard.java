@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -26,6 +27,8 @@ import com.neracalab.backend.company.score.ScorecardService.Scorecards;
 import com.neracalab.backend.screening.data.FundamentalRepository;
 import com.neracalab.backend.screening.data.FundamentalRepository.StockSnapshot;
 
+import tools.jackson.databind.json.JsonMapper;
+
 /**
  * The overall Quant Score of every company of an exchange, for the sortable column of the company list
  * ({@code GET /api/v1/companies/quant-scores?exchange=IDX}). Each company's score is the one its Quant Score tab shows:
@@ -35,6 +38,10 @@ import com.neracalab.backend.screening.data.FundamentalRepository.StockSnapshot;
  * again when {@link ScorecardRepository#fingerprint()} changes (a filing, a valuation, a company, a screening snapshot,
  * an exchange rate) or after {@code neracalab.companies.quant-score-ttl} (default 10 minutes: prices and metrics
  * rewritten in place). Concurrent requests of one exchange wait for one computation.
+ * <p>
+ * The company list does not use {@link #board}: it shows the board stored by its "Refresh scores" button
+ * ({@link #stored}, {@code company_score_board}; a visit computes nothing) and {@link #refresh} computes it again on
+ * that click. {@link #board} serves Portfolio &gt; Analysis.
  */
 @Service
 public class QuantScoreBoard {
@@ -71,14 +78,49 @@ public class QuantScoreBoard {
     private final Duration ttl;
     private final Map<String, Entry> cache = new ConcurrentHashMap<>();
     private final Map<String, Object> locks = new ConcurrentHashMap<>();
+    private final ScoreBoardRepository stored;
+    private final JsonMapper json;
 
     public QuantScoreBoard(ScorecardService scorecards, ScorecardRepository repository,
-                           FundamentalRepository fundamentals,
+                           FundamentalRepository fundamentals, ScoreBoardRepository stored, JsonMapper json,
                            @Value("${neracalab.companies.quant-score-ttl:PT10M}") Duration ttl) {
         this.scorecards = scorecards;
         this.repository = repository;
         this.fundamentals = fundamentals;
+        this.stored = stored;
+        this.json = json;
         this.ttl = ttl;
+    }
+
+    /**
+     * The board the company list shows: the one stored by the last "Refresh scores" ({@code cached} true), computing
+     * nothing; before the first refresh an empty board ({@code computedAt} null, no scores).
+     */
+    public Board stored(String exchangeCode) {
+        Exchange exchange = Exchange.of(exchangeCode);
+        Optional<Board> b = stored.board(exchange.code(), ScoreBoardRepository.FUNDAMENTAL)
+                .map(text -> json.readValue(text, Board.class));
+        return b.map(x -> new Board(x.exchange(), x.computedAt(), x.millis(), true, x.companies(), x.scored(),
+                        x.minCoverage(), x.riskWeight(), x.scores()))
+                .orElseGet(() -> new Board(exchange.code(), null, 0, false, 0, 0, scorecards.minCoverage(),
+                        scorecards.riskWeight(), List.of()));
+    }
+
+    /**
+     * Computes every company's score again (the company list's "Refresh scores"), stores the board for the list's
+     * visits and keeps it in memory for {@link #board}. A refresh while one runs waits for it, then computes again.
+     */
+    public Board refresh(String exchangeCode, String refreshedBy) {
+        Exchange exchange = Exchange.of(exchangeCode);
+        String key = exchange.code();
+        synchronized (locks.computeIfAbsent(key, k -> new Object())) {
+            String fingerprint = repository.fingerprint();
+            Board board = compute(exchange);
+            cache.put(key, new Entry(fingerprint, Instant.now(), board));
+            stored.save(key, ScoreBoardRepository.FUNDAMENTAL, board.computedAt(), board.millis(), board.companies(),
+                    board.scored(), json.writeValueAsString(board), refreshedBy);
+            return board;
+        }
     }
 
     public Board board(String exchangeCode) {

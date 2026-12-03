@@ -118,6 +118,14 @@ public class InstrumentRepository {
                 .param("code", code).query(LocalDate.class).optional();
     }
 
+    /** The close of the last stored day before {@code day} (the ECB check's previous close of a Forex window). */
+    public Optional<Double> closeBefore(String code, LocalDate day) {
+        return jdbc.sql("""
+                        SELECT close_price::float8 FROM instrument_daily
+                        WHERE instrument_code = :code AND trading_date < :day ORDER BY trading_date DESC LIMIT 1""")
+                .param("code", code).param("day", day).query(Double.class).optional();
+    }
+
     /** Stored days of an instrument between {@code from} and {@code to} (inclusive). */
     public Set<LocalDate> dates(String code, LocalDate from, LocalDate to) {
         return new HashSet<>(jdbc.sql("""

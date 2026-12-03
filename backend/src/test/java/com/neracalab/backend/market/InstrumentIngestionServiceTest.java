@@ -271,7 +271,7 @@ class InstrumentIngestionServiceTest {
         when(yahoo.dailyBarsChecked(eq("IDR=X"), eq(Market.FOREX.zone()), any(), any())).thenReturn(new YahooChartClient.Bars(
                 List.of(bar("2026-10-12", 18113.9), bar("2026-10-15", 18049)),
                 List.of(LocalDate.of(2026, 10, 13), LocalDate.of(2026, 10, 14))));
-        when(fx.fetch("USD", "IDR", LocalDate.of(2026, 10, 13), LocalDate.of(2026, 10, 14))).thenReturn(List.of(
+        when(fx.fetch(eq("USD"), eq("IDR"), any(), any())).thenReturn(List.of(
                 new com.neracalab.backend.price.provider.FxRateProvider.FxRate(LocalDate.of(2026, 10, 13),
                         new java.math.BigDecimal("18137"))));
         when(repository.delete("USDIDR", List.of(LocalDate.of(2026, 10, 14)))).thenReturn(1);
@@ -309,5 +309,61 @@ class InstrumentIngestionServiceTest {
         verify(repository).delete("USDIDR", List.of(LocalDate.of(2026, 10, 13), LocalDate.of(2026, 10, 14)));
         verify(repository, never()).upsert(eq("USDIDR"), eq("ecb"), anyList());
         assertThat(result.updated()).isEqualTo(2);
+    }
+
+    private static com.neracalab.backend.price.provider.FxRateProvider.FxRate ecb(String date, double rate) {
+        return new com.neracalab.backend.price.provider.FxRateProvider.FxRate(LocalDate.parse(date), BigDecimal.valueOf(rate));
+    }
+
+    /**
+     * A Forex bad print the range check cannot see (USD/IDR 2026-12-02: Yahoo's one-value bar 17,852.40, the ECB 18,412,
+     * the day before 18,249): the close 3% off the ECB rate of its day and off the previous close while the ECB rate moved
+     * 0.3% - replaced by the ECB rate (source 'ecb'). Moved into the clock's window: 14 Oct; 13 Oct and 15 Oct are normal.
+     */
+    @Test
+    void aForexCloseFarOffTheEcbRateIsReplacedByIt() {
+        when(fx.name()).thenReturn("ecb");
+        when(repository.instrument(Market.FOREX, "USDIDR")).thenReturn(Optional.of(usdIdr(LocalDate.of(2026, 10, 13))));
+        when(repository.latestDate("USDIDR")).thenReturn(Optional.of(LocalDate.of(2026, 10, 13)),
+                Optional.of(LocalDate.of(2026, 10, 15)));
+        when(repository.closeBefore(eq("USDIDR"), any())).thenReturn(Optional.of(18300.0));
+        when(yahoo.dailyBarsChecked(eq("IDR=X"), eq(Market.FOREX.zone()), any(), any())).thenReturn(new YahooChartClient.Bars(
+                List.of(bar("2026-10-13", 18249), Candle.daily(LocalDate.of(2026, 10, 14), 17852.4, 17852.4, 17852.4,
+                        17852.4, 17852.4, 0), bar("2026-10-15", 18431)),
+                List.of()));
+        when(fx.fetch(eq("USD"), eq("IDR"), any(), any())).thenReturn(List.of(
+                ecb("2026-10-12", 18395), ecb("2026-10-13", 18361), ecb("2026-10-14", 18412), ecb("2026-10-15", 18405)));
+        when(repository.dates(eq("USDIDR"), any(), any())).thenReturn(Set.of(LocalDate.of(2026, 10, 13)));
+        when(repository.upsert(eq("USDIDR"), eq("yahoo"), anyList())).thenReturn(2);
+        when(repository.upsert(eq("USDIDR"), eq("ecb"), anyList())).thenReturn(1);
+
+        service.ingest(InstrumentIngestionService.ref(usdIdr(null)), false);
+
+        verify(repository).upsert("USDIDR", "ecb",
+                List.of(Candle.daily(LocalDate.of(2026, 10, 14), 18412, 18412, 18412, 18412, 18412, 0)));
+        verify(repository).upsert("USDIDR", "yahoo", List.of(bar("2026-10-13", 18249), bar("2026-10-15", 18431)));
+    }
+
+    /**
+     * Not flagged: a real move the ECB rate shows too (2.5% in a day), a lasting Yahoo - ECB gap (the previous close as
+     * far off), and a day without an ECB rate. Consecutive bad prints (USD/IDR 2026-11-17 / 18 / 19) are each judged
+     * against the ECB rate that replaced the one before.
+     */
+    @Test
+    void onlyIsolatedClosesOffTheEcbRateAreBadPrints() {
+        java.util.TreeMap<LocalDate, Double> ref = new java.util.TreeMap<>(java.util.Map.of(
+                LocalDate.of(2026, 11, 16), 18259.0, LocalDate.of(2026, 11, 17), 18271.0,
+                LocalDate.of(2026, 11, 18), 18254.0, LocalDate.of(2026, 11, 19), 18261.0,
+                LocalDate.of(2026, 11, 20), 18720.0));
+        // consecutive bad prints (17, 18, 19 Nov), then a real move of 2.5% the ECB rate shows too (20 Nov)
+        assertThat(InstrumentIngestionService.offReference(List.of(bar("2026-11-16", 18222.4), bar("2026-11-17", 17595.4),
+                bar("2026-11-18", 17660), bar("2026-11-19", 17637.2), bar("2026-11-20", 18700)), ref, 18249.0))
+                .containsExactly(LocalDate.of(2026, 11, 17), LocalDate.of(2026, 11, 18), LocalDate.of(2026, 11, 19));
+        // a lasting gap: the previous close as far off as the day's (2013-style), and a day without an ECB rate
+        assertThat(InstrumentIngestionService.offReference(List.of(bar("2026-11-17", 17700), bar("2026-11-21", 17000)),
+                ref, 17690.0)).isEmpty();
+        // no ECB rates (the ECB did not answer): nothing judged
+        assertThat(InstrumentIngestionService.offReference(List.of(bar("2026-11-17", 17595.4)), new java.util.TreeMap<>(),
+                18249.0)).isEmpty();
     }
 }

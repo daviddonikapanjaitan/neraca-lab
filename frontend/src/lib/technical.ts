@@ -295,7 +295,8 @@ export type TechnicalScoreRow = {
 /** GET /api/v1/companies/technical-scores?exchange= */
 export type TechnicalScoreBoard = {
   exchange: string
-  computedAt: string
+  /** null before the first "Refresh scores" (no scores stored yet) */
+  computedAt: string | null
   millis: number
   cached: boolean
   companies: number
@@ -305,6 +306,11 @@ export type TechnicalScoreBoard = {
 
 export function technicalScoresUrl(exchange: string): string {
   return `/api/companies/technical-scores?${new URLSearchParams({ exchange })}`
+}
+
+/** POST: computes every Technical Score of the exchange again and stores the board (the list's "Refresh scores"). */
+export function technicalScoresRefreshUrl(exchange: string): string {
+  return `/api/companies/technical-scores/refresh?${new URLSearchParams({ exchange })}`
 }
 
 export const STANCE_LABELS: Record<Stance, string> = {

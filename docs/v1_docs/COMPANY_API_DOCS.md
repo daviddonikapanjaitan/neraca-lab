@@ -160,7 +160,7 @@ Conventions (same as the database):
   of the price conversion above. As IAS 21 translates statements, the page converts balance-sheet amounts at the
   closing rate and income-statement, cash-flow and segment amounts (and EPS) at the period's average rate; share
   counts never; a valuation row (price, market cap, EV, TTM figures, per-share values) at the close of its date - one
-  rate per row, so its ratios and yields stay the same in either currency. SMDR FY2025: closing 16,709 (2025-12-31), average 16,455.07 of 257 closes - revenue USD 801,694,731 =
+  rate per row, so its ratios and yields stay the same in either currency. SMDR FY2025: closing 16,709 (2025-12-31), average 16,458.58 of 257 closes - revenue USD 801,694,731 =
   Rp 13.19 trillion, total assets USD 1,426,303,962 = Rp 23.83 trillion. The amounts in the response stay as reported.
 
 All queries of one response run in one read-only REPEATABLE READ transaction, so the response is
@@ -171,13 +171,14 @@ a consistent snapshot even while an upload writes the same company.
 `GET /api/v1/companies/{exchange}/{ticker}/profile` (the Profile tab: IDX company profile, dividends, payout ratios) and
 `GET /api/v1/companies/{exchange}/{ticker}/scorecards` (the Fundamental (Score) tab, formerly Quant Score: six
 rule-based agent scorecards) and
-`GET /api/v1/companies/quant-scores?exchange=IDX` (the overall score of every company, the company list's column), all
+`GET /api/v1/companies/quant-scores?exchange=IDX` (the overall score of every company, the company list's column: the
+board stored by the last `POST /api/v1/companies/quant-scores/refresh?exchange=IDX`, the list's "Refresh scores"), all
 COMPANIES; the IDX profile upload `POST /api/v1/companies/profiles/upload` and its status
 `GET /api/v1/companies/profiles/status`, both INGESTION. Details: [COMPANY_PROFILE_DOCS.md](COMPANY_PROFILE_DOCS.md).
 
 `GET /api/v1/technical/{exchange}/{ticker}/score` (the Technical (Score) tab) and
 `GET /api/v1/companies/technical-scores?exchange=IDX` (the overall Technical Score of every company, the company list's
-column), both COMPANIES: [TECHNICAL_DOCS.md](TECHNICAL_DOCS.md) section 10. The user's portfolio (`/api/v1/portfolio`):
+column: stored by `POST /api/v1/companies/technical-scores/refresh?exchange=IDX`), all COMPANIES: [TECHNICAL_DOCS.md](TECHNICAL_DOCS.md) section 10. The user's portfolio (`/api/v1/portfolio`):
 [PORTFOLIO_DOCS.md](PORTFOLIO_DOCS.md).
 
 ## 4. Errors
@@ -224,7 +225,7 @@ Details: [DB_SCHEMA_DOCS.md](DB_SCHEMA_DOCS.md) section 3.1, [AI_INGESTION_DOCS.
 | `CompanyUniquenessTest` | duplicate, lower-case, padded and exchange-less rows rejected; ingestion upsert keeps one row                          |
 | `CompanyCodesTest`      | ticker and exchange normalisation                                                                                      |
 | `CompanyProfileControllerTest` | profile upload, Profile tab, Quant Score ([COMPANY_PROFILE_DOCS.md](COMPANY_PROFILE_DOCS.md) section 5)          |
-| `CompanyCurrencyConversionTest` | SMDR's `conversion`: every period's closing and average USD/IDR rate equal the stored closes (FY2025 16,709 / 16,455.07 of 257), every valuation date's rate the close on or before it; none for BBCA (IDR) |
+| `CompanyCurrencyConversionTest` | SMDR's `conversion`: every period's closing and average USD/IDR rate equal the stored closes (FY2025 16,709 / 16,458.58 of 257), every valuation date's rate the close on or before it; none for BBCA (IDR) |
 
 Like `BackendApplicationTests`, they need the Postgres on localhost:5432 (the full stack from the
 start scripts, or `docker compose up -d postgres redis` in `backend/`).

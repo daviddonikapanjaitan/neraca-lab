@@ -1010,6 +1010,14 @@ Hidden Markov model runs of Quant › HMM (research only, no vote in any score).
 
 Details: [QUANT_DOCS.md](QUANT_DOCS.md).
 
+### 4.21 Companies › score columns (`V1.0.66__schema_company_score_board.sql`)
+
+`company_score_board` - the last computed score board of an exchange, one row per `kind`: `FUNDAMENTAL`
+(`QuantScoreBoard`) and `TECHNICAL` (`TechnicalScoreBoard`). Key (`exchange`, `kind`); `computed_at`, `millis`,
+`companies`, `scored`, `board` (JSONB, the whole board the page shows), `refreshed_by`. Written only by the company
+list's **Refresh scores** (`POST /api/v1/companies/quant-scores/refresh`, `.../technical-scores/refresh`); every visit
+of the list reads it and computes nothing.
+
 ## 5. Views (`V1.0.3__views.sql`)
 
 Deep-value checklist in the style of "Roaring Kitty" (Keith Gill): balance sheet first, then
